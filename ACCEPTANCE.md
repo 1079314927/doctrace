@@ -111,6 +111,37 @@
 | `docs\phase2-answer-plan.md` | 二期方案与 M1–M4 进展 |
 | `docs\phase2-m1-eval.md` / `docs\phase2-m4-regression.md` | 评测报告 / 回归报告 |
 
+## P1 本地网页验收（2026-12-11）
+
+本节点验收的是 `web/` 这层薄壳：本机 `127.0.0.1` 上传一份 PDF、填一个问题、看进度、在 iframe 看结果、取消任务、过期清理。**不改旧 CLI 默认行为**；`--answer` 仍默认关，网页有 `LLM_API_KEY` 才自动加。
+
+对应改动：`web/`、`scripts/chain.py` 的 `--slug` / `--result-dir` / `--page-fallback`、`scripts/chunk_text.py` 的按页兜底、`requirements.txt`、`README.md`。
+
+### 实测
+
+| # | 验收项 | 实测证据 | 结论 |
+|---|---|---|---|
+| 1 | 启动与健康检查 | `web/start.ps1` 以备用端口 8767 启动，`GET /api/health` 返回 `{"ok":true,"answer_available":true}` | 过 |
+| 2 | 无标题文字版 | `docs/test-cn.pdf`（2 页、无书签/无标题）走按页兜底切 3 块；网页任务 `08ecaf70` 31.1 秒成功，结果页 200 | 过 |
+| 3 | 扫描件 | `out/checks/docB-2p.pdf`（docB 前 2 页）6 块；任务 `1ae3ea0f` 34.7 秒成功，结果页 200 | 过 |
+| 4 | 旧 CLI 回归 | `docs/docA-text.pdf` 加 `--slug docA --result-dir out/checks/old-docA`，5 候选、8 秒；未覆盖 `results/chain-docA.html` | 过 |
+| 5 | 无 key 降级 | 空 `LLM_API_KEY` 服务：health `answer_available=false`；任务 `8b083176` 28 秒成功，结果页无答案卡，五候选照常 | 过 |
+| 6 | 上传校验 | 非 PDF、伪造 `%PDF-`、问题超 500 字均 400；忙时第二个任务 409 | 过 |
+| 7 | 取消与清理 | 取消任务状态 `cancelled`，无残留子进程；过期假任务目录及块/向量缓存被清理 | 过 |
+| 8 | 文件名安全 | `..\..\evil.pdf`、`C:\Windows\evil.pdf`、`a/b.pdf` 只保留 basename，不跳出 job 目录 | 过 |
+| 9 | 静态检查 | `py_compile` 通过 `chain.py`、`chunk_text.py`、`server.py`；`git diff --check` 通过 | 过 |
+
+### P1 明示不承诺
+
+1. 只监听 `127.0.0.1`，不做手机/局域网访问；演示模式另排期。
+2. 单任务、单 PDF、单问题；上传上限 200 MB；不排队，忙时 409。
+3. 服务重启后旧 job 查询返回 404；job 目录保留，重新提交即可。
+4. 不做视觉设计；不做全文摘要/概览模式；宽泛问题只给相关段落。
+5. 结果页是 iframe 直接复用现有自包含 HTML，不再做一层前端渲染。
+6. 进度在检索/答案阶段封顶 92%，进程退出 0 才 100%；不承诺精确剩余时间。
+
+> 测试服务用 8765/8766/8767 等备用端口，验收后均已停止；正式入口仍为 `.\web\start.ps1` 的 8000。
+
 ## 一期收口时写的下一阶段（二期，现已完成 M1–M4）
 
 > 本节保留 2026-12-10 一期收口时的原文，用来对照“当时还缺什么”。M1–M4 已完成；网页上传仍未开工，表格数值计算与跨文档仍不做。
