@@ -175,11 +175,14 @@ class Bar:
             return
         try:
             self.sink.parent.mkdir(parents=True, exist_ok=True)
-            self.sink.write_text(
-                json.dumps({"pct": round(self.pct, 1), "text": text, "finished": finished},
-                           ensure_ascii=False),
-                encoding="utf-8",
+            payload = json.dumps(
+                {"pct": round(self.pct, 1), "text": text, "finished": finished},
+                ensure_ascii=False,
             )
+            # 先写临时文件再替换，避免网页轮询刚好读到半截 JSON。
+            tmp = self.sink.with_name(self.sink.name + ".tmp")
+            tmp.write_text(payload, encoding="utf-8")
+            tmp.replace(self.sink)
         except Exception:
             pass
 
@@ -270,8 +273,21 @@ def run_mineru(pdf: Path, slug: str, n_pages: int, bar: Bar) -> Path:
     return lists[0]
 
 
+def find_content_list(slug: str, pdf: Path) -> Path | None:
+    """找这份文档的 MinerU content_list.json。
+
+    网页上传时 slug 是 job_id，MinerU 的输出文件名却取自 PDF 文件名，
+    不能用 `*<slug>*` 去搜；先按本次解析目录找，再按 PDF 文件名兜底。
+    """
+    parse_dir = OUT / "parse" / f"r1-{slug}-hybrid"
+    found = sorted(parse_dir.rglob("*_content_list.json")) if parse_dir.exists() else []
+    if not found and slug in KNOWN and (OUT / "parse").exists():
+        found = sorted((OUT / "parse").rglob(f"*{pdf.stem}*_content_list.json"))
+    return found[0] if found else None
+
+
 def ensure_material(pdf: Path, kind: str, slug: str, max_chars: int,
-                    n_pages: int, bar: Bar) -> tuple[Path, Path]:
+                    n_pages: int, bar: Bar, page_fallback: bool = False) -> tuple[Path, Path]:
     """保证这份文档有块和向量。已有就跳过，没有就现做。返回 (chunks, emb)。"""
     if slug in KNOWN:
         bar.done(100.0, f"已有备料 → {KNOWN[slug]['chunks'].name}（无活可干，直达完成）")
@@ -291,15 +307,15 @@ def ensure_material(pdf: Path, kind: str, slug: str, max_chars: int,
         t_chunk = t0
         if kind == "text":
             bar.at(c0, f"逐页切块（{n_pages} 页）", force=True)
-            records = build_chunks(pdf, slug, max_chars, table_struct=TABLE_STRUCT)
+            records = build_chunks(pdf, slug, max_chars, table_struct=TABLE_STRUCT,
+                                   page_fallback=page_fallback)
             CHUNK_DIR.mkdir(parents=True, exist_ok=True)
             with chunk_path.open("w", encoding="utf-8") as handle:
                 for record in records:
                     handle.write(json.dumps(record, ensure_ascii=False) + "\n")
             bar.done(c1, f"切块完成，{len(records)} 块，{time.time() - t_chunk:.0f} 秒")
         else:
-            found = sorted((OUT / "parse").rglob(f"*{slug}*_content_list.json")) if (OUT / "parse").exists() else []
-            content = found[0] if found else run_mineru(pdf, slug, n_pages, bar)
+            content = find_content_list(slug, pdf) or run_mineru(pdf, slug, n_pages, bar)
             cmd = [sys.executable, str(HERE / "chunk_content.py"),
                    "--content", str(content), "--out", str(chunk_path),
                    "--max-chars", str(max_chars)]
@@ -323,7 +339,7 @@ def ensure_material(pdf: Path, kind: str, slug: str, max_chars: int,
         def tick(done: int, total: int) -> None:
             bar.at(e0 + (e1 - e0) * (done / max(total, 1)), f"编码 {done}/{total} 块")
 
-        embed(chunk_path, tag=f"{slug}_{max_chars}", on_progress=tick)
+        embed(chunk_path, tag=chunk_path.stem.removeprefix("chunks_"), on_progress=tick)
         bar.done(100.0, "备料完成")
     else:
         bar.done(100.0, f"复用已有向量 → {emb_path.name}（无活可干，直达完成）")
@@ -423,7 +439,8 @@ def rank_chunks(question: str, recs: list[dict], vecs: np.ndarray,
 
 def answer_one(question: str, recs: list[dict], vecs: np.ndarray,
                model: SentenceTransformer, pdf_path: Path, kind: str,
-               content, slug: str, index: dict, with_img: bool = False) -> dict:
+               content, slug: str, index: dict, with_img: bool = False,
+               result_dir: Path = RESULTS) -> dict:
     """五个候选，每个都定位回原文。默认不出裁切图——卡片里的字已经够看。"""
     order, v_raw, b_raw, r_map, subs = rank_chunks(question, recs, vecs, model, index)
     if subs:
@@ -475,7 +492,7 @@ def answer_one(question: str, recs: list[dict], vecs: np.ndarray,
     for cand in candidates:
         print(f"  {cand['rank']}. {cand['chunk_id']} p{cand['pages']} → 第 {cand['page']} 页")
         if with_img:
-            img = RESULTS / f"chain-{slug}-r{cand['rank']}.png"
+            img = result_dir / f"chain-{slug}-r{cand['rank']}.png"
             crop_img(pdf_path, cand["page"], cand["rects"], img, kind)
             cand["img"] = str(img).replace("\\", "/")
 
@@ -691,13 +708,18 @@ def main() -> None:
     ap.add_argument("--img", action="store_true", help="额外裁一张命中行的小图（默认不出图，卡片里的字已经够看）")
     ap.add_argument("--answer", action="store_true",
                     help="额外调模型生成答案卡（默认关；开了才有顶部答案，失败自动退回只指位置）")
-    # ↓ 这个参数当前没有任何调用方，是给二期"网页上传 + 网页进度条"预留的接口，别当死代码删掉。
+    # ↓ 给 P1 网页上传用的进度旁路，别当死代码删掉。
     #   不传它：程序行为与以前一模一样，一行都不多走。
     #   传了它：每次刷新额外把 {"pct": 62.4, "text": "逐块生成 第 88/124 块", "finished": false}
     #   覆盖写进这个文件；网页端每 500ms 读一次，就能画出会动的进度条。
-    #   （2026-12-10 定：能力留着，网页那层等二期做，成本见记录 15.18）
     ap.add_argument("--progress", type=Path, default=None,
-                    help="把进度实时写成这个 JSON 供网页轮询（二期用，当前无调用方）")
+                    help="把进度实时写成这个 JSON 供网页轮询（P1 网页用）")
+    ap.add_argument("--slug", default=None,
+                    help="产物名；不传时按 PDF 文件名推导（网页传 job_id）")
+    ap.add_argument("--result-dir", type=Path, default=None,
+                    help="结果页输出目录；不传时用 results/")
+    ap.add_argument("--page-fallback", action="store_true",
+                    help="没有书签且版式认不出标题时，按页切块兜底（默认关；网页固定开）")
     args = ap.parse_args()
 
     pdf = args.pdf.resolve()
@@ -708,12 +730,17 @@ def main() -> None:
     kind, ev = detect_kind(pdf)
     label = "文字版" if kind == "text" else "扫描件"
     n_pages = len(pymupdf.open(pdf))
-    slug = slug_of(pdf)
+    slug = args.slug or slug_of(pdf)
+    result_dir = (args.result_dir.resolve() if args.result_dir else RESULTS)
+    result_dir.mkdir(parents=True, exist_ok=True)
     print(f"[1/4] {pdf.name} → {label}（页均字 {ev['chars']}，页均图 {ev['imgs']}），{n_pages} 页")
     bar = Bar(args.progress)
 
     print(f"[2/4] 备料", flush=True)
-    chunk_path, emb_path = ensure_material(pdf, kind, slug, args.max_chars, n_pages, bar)
+    chunk_path, emb_path = ensure_material(
+        pdf, kind, slug, args.max_chars, n_pages, bar,
+        page_fallback=args.page_fallback,
+    )
 
     print(f"[3/4] 混合检索（向量 0.5 + BM25 0.5）", flush=True)
     recs = [json.loads(line) for line in chunk_path.open(encoding="utf-8")]
@@ -721,13 +748,14 @@ def main() -> None:
     index = bm.build_index([bm.tokenize(r["text"]) for r in recs])
     content = None
     if kind == "scan":
-        found = sorted((OUT / "parse").rglob(f"*{slug}*_content_list.json")) if (OUT / "parse").exists() else []
+        found = find_content_list(slug, pdf)
         if found:
-            content = json.loads(found[0].read_text(encoding="utf-8"))
+            content = json.loads(found.read_text(encoding="utf-8"))
     model = SentenceTransformer(MODEL, device="cpu")
 
     print(f"[4/4] 五个候选逐一回框并裁图", flush=True)
-    item = answer_one(args.q, recs, vecs, model, pdf, kind, content, slug, index, args.img)
+    item = answer_one(args.q, recs, vecs, model, pdf, kind, content, slug, index,
+                      args.img, result_dir)
 
     if args.answer:
         print(f"[答案] 生成并逐字校验", flush=True)
@@ -746,7 +774,7 @@ def main() -> None:
             item["answer"] = {"ok": False, "refused": False, "issues": [], "answers": [],
                               "citations": [], "extras": [], "error": str(exc)}
             print(f"  答案层失败，退回只指位置：{exc}")
-    html = RESULTS / f"chain-{slug}.html"
+    html = result_dir / f"chain-{slug}.html"
     build_free_html(item, html, kind=kind, pages=n_pages, n_chunks=len(recs), pdf_name=pdf.name)
     print(f"\n完成，{time.time() - t_all:.0f} 秒 → {html}")
 

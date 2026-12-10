@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DocTrace · 本地网页</title>
+<style>
+  :root { color-scheme: light; }
+  body { margin: 0; background: #f5f7f9; color: #1f2329;
+         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif; }
+  main { max-width: 1120px; margin: 0 auto; padding: 28px 20px 48px; }
+  h1 { margin: 0 0 6px; font-size: 28px; }
+  h2 { font-size: 18px; margin: 0 0 12px; }
+  .sub { color: #63707c; margin: 0 0 20px; }
+  .card { background: #fff; border: 1px solid #e3e7ec; border-radius: 12px;
+          padding: 20px; margin-bottom: 16px; box-shadow: 0 2px 10px rgba(20,30,50,.04); }
+  label { display: block; font-weight: 600; margin: 0 0 14px; }
+  input[type=file], textarea { display: block; width: 100%; box-sizing: border-box;
+          margin-top: 8px; padding: 10px 12px; border: 1px solid #cfd6de; border-radius: 8px;
+          font: inherit; background: #fbfcfd; }
+  textarea { resize: vertical; min-height: 76px; }
+  button { border: 0; border-radius: 8px; padding: 10px 18px; font: inherit;
+           font-weight: 600; cursor: pointer; background: #2e7d32; color: #fff; }
+  button:disabled { opacity: .55; cursor: not-allowed; }
+  button.secondary { background: #eef1f4; color: #3a434d; }
+  .note { color: #8a5a12; background: #fffaf1; border: 1px solid #f0dfc0;
+          border-radius: 8px; padding: 10px 12px; margin: 0 0 16px; font-size: 14px; }
+  .bar { height: 12px; background: #e8edf2; border-radius: 999px; overflow: hidden; }
+  .bar > div { height: 100%; width: 0; background: #2e7d32; transition: width .25s ease; }
+  .row { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+  .muted { color: #63707c; font-size: 14px; }
+  .error { color: #a83232; }
+  pre { white-space: pre-wrap; word-break: break-word; background: #fbfcfd;
+        border: 1px solid #e3e7ec; border-radius: 8px; padding: 12px; overflow: auto; }
+  iframe { width: 100%; height: 78vh; border: 1px solid #d8dee5; border-radius: 8px; background: #fff; }
+  details summary { cursor: pointer; color: #2e7d32; font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+  <h1>DocTrace</h1>
+  <p class="sub">上传 PDF，问一句，五个候选都指给你看。</p>
+
+  <div id="health" class="note" hidden></div>
+  <div id="summaryHint" class="note" hidden>
+    这个问题偏概括：当前版本只给最相关的段落，不自动做全文摘要。
+  </div>
+
+  <form id="form" class="card">
+    <label>PDF 文件
+      <input id="file" type="file" accept="application/pdf,.pdf" required>
+    </label>
+    <label>问题
+      <textarea id="question" maxlength="500" required
+        placeholder="例如：某条规定写的是什么？某个数字是多少？"></textarea>
+    </label>
+    <button id="start" type="submit">开始</button>
+    <span class="muted">单任务、单 PDF、单问题；上传上限 200 MB。</span>
+  </form>
+
+  <section id="progressBox" class="card" hidden>
+    <h2>正在处理</h2>
+    <div class="bar"><div id="bar"></div></div>
+    <div class="row">
+      <strong id="pct">0%</strong>
+      <span id="stage" class="muted">任务已接收，启动中</span>
+      <span id="elapsed" class="muted"></span>
+      <button id="cancel" type="button" class="secondary">取消任务</button>
+    </div>
+  </section>
+
+  <section id="errorBox" class="card" hidden>
+    <h2 class="error">任务没有完成</h2>
+    <pre id="errorText"></pre>
+    <details>
+      <summary>看日志末尾</summary>
+      <pre id="logText"></pre>
+    </details>
+  </section>
+
+  <section id="resultBox" class="card" hidden>
+    <h2>结果</h2>
+    <iframe id="result" title="DocTrace 结果页"></iframe>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let jobId = null;
+let timer = null;
+
+function fmtElapsed(sec) {
+  const s = Math.max(0, Math.floor(Number(sec) || 0));
+  return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+}
+
+function setBusy(busy) {
+  $("start").disabled = busy;
+  $("file").disabled = busy;
+  $("question").disabled = busy;
+}
+
+function showProgress() {
+  $("progressBox").hidden = false;
+  $("errorBox").hidden = true;
+  $("resultBox").hidden = true;
+  $("bar").style.width = "2%";
+  $("pct").textContent = "2%";
+  $("stage").textContent = "任务已接收，启动中";
+  $("elapsed").textContent = "";
+}
+
+function showError(text, log = "") {
+  $("errorBox").hidden = false;
+  $("errorText").textContent = text || "任务失败";
+  $("logText").textContent = log || "（没有日志）";
+}
+
+function showResult(url) {
+  $("resultBox").hidden = false;
+  $("result").src = `${url}?t=${Date.now()}`;
+}
+
+function applyStatus(data) {
+  const pct = Number(data.pct || 0);
+  $("bar").style.width = `${Math.max(0, Math.min(100, pct))}%`;
+  $("pct").textContent = `${pct.toFixed(1)}%`;
+  $("stage").textContent = data.stage || "";
+  $("elapsed").textContent = `已用 ${fmtElapsed(data.elapsed_sec)}`;
+}
+
+async function poll() {
+  if (!jobId) return;
+  try {
+    const res = await fetch(`/api/jobs/${jobId}`, { cache: "no-store" });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.detail || `查询失败（${res.status}）`);
+    applyStatus(data);
+    if (data.state === "running") {
+      timer = setTimeout(poll, 500);
+      return;
+    }
+    setBusy(false);
+    $("cancel").disabled = true;
+    if (data.state === "succeeded") {
+      $("progressBox").hidden = true;
+      showResult(data.result_url);
+    } else {
+      showError(data.error || (data.state === "cancelled" ? "任务已取消" : "任务失败"),
+                data.log_tail || "");
+    }
+  } catch (err) {
+    setBusy(false);
+    showError(err.message || String(err));
+  }
+}
+
+$("form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const file = $("file").files[0];
+  const question = $("question").value.trim();
+  if (!file) return showError("请先选择一个 PDF 文件");
+  if (!question) return showError("请填写问题");
+
+  $("summaryHint").hidden = !/(主要讲|讲了什么|概括|总结|主要内容|全文)/.test(question);
+  clearTimeout(timer);
+  jobId = null;
+  setBusy(true);
+  $("cancel").disabled = false;
+  showProgress();
+
+  const body = new FormData();
+  body.append("file", file);
+  body.append("question", question);
+
+  try {
+    const res = await fetch("/api/jobs", { method: "POST", body });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.detail || `提交失败（${res.status}）`);
+    jobId = data.job_id;
+    poll();
+  } catch (err) {
+    setBusy(false);
+    showError(err.message || String(err));
+  }
+});
+
+$("cancel").addEventListener("click", async () => {
+  if (!jobId) return;
+  $("cancel").disabled = true;
+  try {
+    await fetch(`/api/jobs/${jobId}/cancel`, { method: "POST" });
+  } catch (_) {
+    // 轮询会给出最终状态；这里不额外报错。
+  }
+});
+
+(async function init() {
+  try {
+    const res = await fetch("/api/health", { cache: "no-store" });
+    const data = await res.json();
+    if (!data.answer_available) {
+      $("health").hidden = false;
+      $("health").textContent = "未配置 LLM_API_KEY：本次只出五个候选，不生成答案卡。";
+    }
+  } catch (_) {
+    // 健康检查失败不挡页面，提交时再报错。
+  }
+})();
+</script>
+</body>
+</html>

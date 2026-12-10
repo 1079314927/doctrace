@@ -334,6 +334,42 @@ def infer_headings(doc: pymupdf.Document, body_start: int) -> list[dict]:
     ]
 
 
+def build_page_chunks(
+    doc: pymupdf.Document,
+    doc_name: str,
+    max_chars: int,
+    overlap_chars: int,
+    start_page: int,
+) -> list[dict]:
+    """没有书签、版式也认不出标题时的兜底：按页切，超长再按字数拆。
+
+    只在 page_fallback=True 时走；有标题的文档仍走按节切，不受影响。
+    不做短块合并：一合并就可能跨页，页码会失真。
+    """
+    full, starts, ends = build_page_index(doc)
+    records: list[dict] = []
+    for p in range(start_page, len(starts)):
+        page_text = full[starts[p]:ends[p]]
+        if not page_text.strip():
+            continue
+        for piece, _, _ in split_with_offsets(page_text, max_chars, overlap_chars):
+            if not piece.strip():
+                continue
+            records.append(
+                {
+                    "chunk_id": f"c{len(records) + 1:04d}",
+                    "doc": doc_name,
+                    "page_start": p + 1,
+                    "page_end": p + 1,
+                    "section_path": f"第 {p + 1} 页",
+                    "text": f"第 {p + 1} 页\n{piece}",
+                    "raw_text": piece,
+                }
+            )
+    print(f"无标题，按页切块 {len(records)} 块（第 {start_page + 1} 页起，每页超长再拆）")
+    return records
+
+
 def build_chunks(
     pdf_path: Path,
     doc_name: str,
@@ -342,6 +378,7 @@ def build_chunks(
     body_start: int | None = None,
     merge_short: bool = True,
     table_struct: bool = False,
+    page_fallback: bool = False,
 ) -> list[dict]:
     """把一份文字版 PDF 切成块记录。返回记录列表，不落盘。
 
@@ -349,6 +386,9 @@ def build_chunks(
     更抢眼，挤掉正文块——docA 纯向量从 27/30 掉到 26/30，c04 掉出前五）。
     一期不调模型，结构化没有收益，所以默认走原路径；二期在「喂模型」那一步再开，
     索引仍用原文，两头都不吃亏。详见记录 15.21。
+
+    page_fallback 默认关：没有书签、版式也认不出标题时，直接报错；开了才按页兜底。
+    网页上传固定开，旧 CLI 默认关，避免悄悄改变旧命令行为。
     """
     doc = pymupdf.open(pdf_path)
     start_page = infer_body_start(doc) if body_start is None else body_start
@@ -360,9 +400,15 @@ def build_chunks(
         headings = infer_headings(doc, start_page)
         source = "版式推断"
     if not headings:
+        if page_fallback:
+            records = build_page_chunks(
+                doc, doc_name, max_chars, int(max_chars * overlap_ratio), start_page
+            )
+            doc.close()
+            return records
         raise SystemExit(
             f"{pdf_path.name} 既没有可用的书签，版式也认不出标题，切不了节。\n"
-            "两条路：① 用 --body-start 指定正文起始页再试；② 改用按页切块（一页一块）。"
+            "两条路：① 用 --body-start 指定正文起始页再试；② 加 --page-fallback 改用按页切块。"
         )
     overlap_chars = int(max_chars * overlap_ratio)
     if table_struct:
