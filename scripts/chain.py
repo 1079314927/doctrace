@@ -55,12 +55,19 @@ ALPHA = 0.5      # 向量权重，BM25 取 1-ALPHA。实测 0.3–0.5 都是 80%
 TOP_K = 5
 COARSE_K = 20    # 精排前先粗排取这么多。不对 top-5 直接重排——那样没有可换的余地
 
+# 表格是否按列名铺开（结构化）。2026-12-10 定：开。
+# 依据：结构化 + 精排 = 30/30，Top1 从 26/30 = 86.7% 升到 27/30 = 90.0%，平均名次同为 1.20。
+# 注意：单开结构化、不接精排会掉一条（混合 29/30 → 28/30，c04 出前五），
+# 是精排把它拉回来的——这个开关和 COARSE_K 精排是一体的，别只留一半。
+TABLE_STRUCT = True
+
 # 精排模型（ModelScope 的缓存结构与 HF 不同：models/<命名空间>--<模型名>/snapshots/master）
 RERANK_MODEL = Path(r"D:\models\modelscope\models\BAAI--bge-reranker-v2-m3\snapshots\master")
 
 # 两份已经备过料的文档，直接沿用旧产物，不重切
 KNOWN = {
-    "docA": {"chunks": CHUNK_DIR / "chunks_v2_256.jsonl", "emb": EMB_DIR / "emb_v2_256.npy"},
+    # 2026-12-10 换成结构化块（405 块）。旧的平铺版是 chunks_v2_256.jsonl（398 块），保留不动
+    "docA": {"chunks": CHUNK_DIR / "chunks_v2new_256.jsonl", "emb": EMB_DIR / "emb_v2new.npy"},
     "docB": {"chunks": CHUNK_DIR / "chunks_docB.jsonl", "emb": EMB_DIR / "emb_docB.npy"},
     # 第三份验证文档：299 页文字版、没有 PDF 书签，走版式推断切出来的
     "handbook": {"chunks": CHUNK_DIR / "chunks_handbook_256.jsonl", "emb": EMB_DIR / "emb_handbook_256.npy"},
@@ -259,8 +266,10 @@ def ensure_material(pdf: Path, kind: str, slug: str, max_chars: int,
         bar.done(100.0, f"已有备料 → {KNOWN[slug]['chunks'].name}（无活可干，直达完成）")
         return KNOWN[slug]["chunks"], KNOWN[slug]["emb"]
 
-    chunk_path = CHUNK_DIR / f"chunks_{slug}_{max_chars}.jsonl"
-    emb_path = EMB_DIR / f"emb_{slug}_{max_chars}.npy"
+    # 文件名带上切块模式，避免旧的平铺块被当缓存悄悄复用（改了开关却跑到旧块上）
+    suffix = "_struct" if TABLE_STRUCT else ""
+    chunk_path = CHUNK_DIR / f"chunks_{slug}_{max_chars}{suffix}.jsonl"
+    emb_path = EMB_DIR / f"emb_{slug}_{max_chars}{suffix}.npy"
 
     # 文字版没有解析这一步，把 88% 的解析区间省下来，切块从 0 起、编码吃掉剩下的
     c0, c1 = (0.0, 5.0) if kind == "text" else (88.0, 89.0)
@@ -271,7 +280,7 @@ def ensure_material(pdf: Path, kind: str, slug: str, max_chars: int,
         t_chunk = t0
         if kind == "text":
             bar.at(c0, f"逐页切块（{n_pages} 页）", force=True)
-            records = build_chunks(pdf, slug, max_chars)
+            records = build_chunks(pdf, slug, max_chars, table_struct=TABLE_STRUCT)
             CHUNK_DIR.mkdir(parents=True, exist_ok=True)
             with chunk_path.open("w", encoding="utf-8") as handle:
                 for record in records:

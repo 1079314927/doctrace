@@ -271,8 +271,18 @@ v1 与 v2 的差别只在“一节的边界怎么定”：v1 按目录页码，v
 | 256 纯向量 | 27/30 = 0.900 | 21/22 | 6/8 | 13/15 |
 | 256 + BM25（0.5 : 0.5） | 29/30 = 0.967 | 22/22 | 7/8 | 14/15 |
 | **256 + BM25 + 精排** | **30/30 = 1.000** | **22/22** | **8/8** | **15/15** |
+| **表格结构化 256 + BM25 + 精排（现行默认）** | **30/30 = 1.000** | **22/22** | **8/8** | **15/15** |
 
 **Recall@5 通过线 0.85，实测 0.967（不加精排）/ 1.000（加精排）。**
+
+> **表格结构化这一行为什么是空的“+1”**：它和上一行的 Recall 一样是 30/30，但 **Top1 更高**——27/30 = 90.0%，平铺版是 26/30 = 86.7%。代价是单独开结构化会掉 1 条召回（29 → 28，c04 出前五），**必须配精排才补得回来**，所以 `chain.py` 里 `TABLE_STRUCT` 与 `COARSE_K` 是一套。详见进展记录 15.23。
+>
+> 只想复现结构化这一档：
+> ```powershell
+> & .\.venv-doctrace\Scripts\python.exe .\scripts\chunk_text.py --pdf .\docs\docA-text.pdf --doc docA --max-chars 256 --no-merge-short --table-struct --out .\out\data\chunks\chunks_v2new_256.jsonl
+> & .\.venv-doctrace\Scripts\python.exe .\scripts\embed_chunks.py --chunks .\out\data\chunks\chunks_v2new_256.jsonl --tag v2new
+> & .\.venv-doctrace\Scripts\python.exe .\scripts\p6_rerank.py --chunks .\out\data\chunks\chunks_v2new_256.jsonl --emb .\out\data\emb\emb_v2new.npy --out .\results\data\hits_v2new_rerank.csv
+> ```
 
 **再加一档精排（可选，多约 3 分钟，含首次下载 2.27 GB 模型）**：
 
@@ -361,6 +371,7 @@ node .\scripts\r4-shot.mjs
 | v2 256 召回 | 0.900 | `hits_v2_256.csv` |
 | 256 + BM25 | 0.967 | `hits_v2_bm25.csv` |
 | **256 + BM25 + 精排** | **1.000（30/30）** | `hits_v2_rerank.csv` |
+| **表格结构化 + BM25 + 精排（现行默认）** | **1.000（30/30），Top1 27/30 = 90.0%** | `hits_v2new_rerank.csv` |
 | R2 JSON 解析率 | 20/20 | `cite_raw.jsonl` 的 `parse_ok` |
 | R2 逐字匹配 | 20/20 = 1.000 | `cite-stats.txt` |
 | R4 高亮 | 5/5 全对，重心偏移 ≤2.3% | `r4-highlight.png` + 状态行 |
