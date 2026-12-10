@@ -8,6 +8,7 @@
 归一化做三件事：NFKC（全半角统一）、去空白、去标点类别字符。
 另外同时算一个「不归一化」的分数作对照，用来看归一化救回了多少条。
 """
+import argparse
 import csv
 import json
 import re
@@ -36,9 +37,9 @@ def normalize(text):
     return "".join(kept)
 
 
-def load_chunks():
+def load_chunks(path: Path):
     index = {}
-    with CHUNKS.open(encoding="utf-8") as fh:
+    with path.open(encoding="utf-8") as fh:
         for line in fh:
             line = line.strip()
             if line:
@@ -47,9 +48,9 @@ def load_chunks():
     return index
 
 
-def load_raw():
+def load_raw(path: Path):
     records = []
-    with RAW.open(encoding="utf-8") as fh:
+    with path.open(encoding="utf-8") as fh:
         for line in fh:
             line = line.strip()
             if line:
@@ -70,8 +71,16 @@ def score_pair(quote, chunk):
 
 
 def main():
-    chunks = load_chunks()
-    records = load_raw()
+    ap = argparse.ArgumentParser(description="R2 第二步：把 quote 拿回原文比对，算逐字匹配率")
+    ap.add_argument("--raw", type=Path, default=RAW, help="cite.py 的产物 jsonl")
+    ap.add_argument("--chunks", type=Path, default=CHUNKS,
+                    help="比对用的切块文件，要和 cite.py 那次用的同一套")
+    ap.add_argument("--out", type=Path, default=OUT, help="逐条明细 csv")
+    ap.add_argument("--stats", type=Path, default=STATS, help="统计文本输出路径")
+    args = ap.parse_args()
+
+    chunks = load_chunks(args.chunks)
+    records = load_raw(args.raw)
     rows = []
     per_q = []
 
@@ -125,7 +134,8 @@ def main():
             "fake_chunk_ids": fake_ids,
         })
 
-    with OUT.open("w", encoding="utf-8-sig", newline="") as fh:
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    with args.out.open("w", encoding="utf-8-sig", newline="") as fh:
         writer = csv.DictWriter(fh, fieldnames=[
             "qid", "citation_idx", "chunk_id", "chunk_exists",
             "score_norm", "score_raw", "quote_head",
@@ -179,9 +189,10 @@ def main():
             lines.append(f"  {q['qid']}  FAIL  cite={q['n_cite']}  min={q.get('min_score')}{note}{extra}")
 
     text = "\n".join(lines)
-    STATS.write_text(text, encoding="utf-8")
+    args.stats.parent.mkdir(parents=True, exist_ok=True)
+    args.stats.write_text(text, encoding="utf-8")
     print(text)
-    print(f"\n明细：{OUT}")
+    print(f"\n明细：{args.out}")
 
 
 if __name__ == "__main__":

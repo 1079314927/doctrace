@@ -295,6 +295,30 @@ v1 与 v2 的差别只在“一节的边界怎么定”：v1 按目录页码，v
 & .\.venv-doctrace\Scripts\python.exe .\scripts\p6_rerank.py
 ```
 
+**docB（60 页扫描件）这一路的三档**，用来证明“精排不是万灵药”：
+
+```powershell
+& .\.venv-doctrace\Scripts\python.exe .\scripts\p5_bm25.py `
+    --chunks .\out\data\chunks\chunks_docB.jsonl `
+    --emb    .\out\data\emb\emb_docB.npy `
+    --table-qids none `
+    --out    .\results\data\hits_docB_bm25.csv
+& .\.venv-doctrace\Scripts\python.exe .\scripts\p6_rerank.py `
+    --chunks .\out\data\chunks\chunks_docB.jsonl `
+    --emb    .\out\data\emb\emb_docB.npy `
+    --table-qids none `
+    --out    .\results\data\hits_docB_rerank.csv
+```
+
+| docB 配置 | Recall@5 | single | cross |
+|---|---:|---:|---:|
+| 212 块 + BM25 | 23/30 = 0.767 | 17/22 | 6/8 |
+| 212 块 + BM25 + 精排 | 22/30 = 0.733 → **掉 1 题** | 17/22 | 5/8 |
+
+**docB 的上限就是 23/30，不是 30/30**：docB 是 docA 前 60 页的扫描模拟件，但题集里有 7 道题的答案页落在 67–110 页（s07、s08、s09、s15、s21、c02、c06），这些页在 docB 里根本不存在。30 − 7 = 23。所以 +BM25 的 23/30 对“可答题”而言是 23/23 全中，而精排掉的那 1 题（c05）是真的掉。
+
+c05 是跨页题（答案在 45、29 两页），精排把第 29 页那块挤出前五，只剩第 45 页 → 跨页判定不成立。原因是精排逐条给“候选与问题的相关性”打分，看不见“这道题要两页”这件事。docA 那边靠精排从 29/30 升到 30/30，docB 这边掉 1 题，所以**默认仍开精排，但这个代价记在案**。
+
 预期：`Recall@5：30/30 = 1.000`，`single 22/22｜cross 8/8｜表格 15/15`，明细写进 `results\data\hits_v2_rerank.csv`。
 
 **精排在 `chain.py` 里已经默认开着**，所以第 10 节的端到端 demo 直接就是精排后的结果；不想用精排时，把 `chain.py` 的 `COARSE_K` 设成 `TOP_K`（即 5）就退化成“混合取前五”。
@@ -306,25 +330,40 @@ v1 与 v2 的差别只在“一节的边界怎么定”：v1 按目录页码，v
 依赖前面已经算好的 `results\data\hits_v2_bm25.csv` 和 `out\chunks_v2_256.jsonl`，另外需要环境变量 `LLM_API_KEY` 已设置（DeepSeek 的 key，用户级环境变量里已有）。
 
 ```powershell
+# 现行检索档（表格结构化 405 块 + 精排）：要配结构化那份 hits
+& .\.venv-doctrace\Scripts\python.exe .\scripts\cite.py `
+    --chunks .\out\data\chunks\chunks_v2new_256.jsonl `
+    --hits   .\results\data\hits_v2new_rerank.csv `
+    --out    .\out\checks\cite_raw_struct.jsonl
+& .\.venv-doctrace\Scripts\python.exe .\scripts\verify_cite.py `
+    --raw    .\out\checks\cite_raw_struct.jsonl `
+    --chunks .\out\data\chunks\chunks_v2new_256.jsonl `
+    --out    .\results\cite_struct.csv `
+    --stats  .\results\data\cite-struct-stats.txt
+
+# 平铺切块（历史基线，12-08 的 20/20）：不带参数即可
 & .\.venv-doctrace\Scripts\python.exe .\scripts\cite.py
 & .\.venv-doctrace\Scripts\python.exe .\scripts\verify_cite.py
 ```
 
-第一条调模型，20 条约 54 秒，输出 `out\cite_raw.jsonl`；第二条纯本地算分，几秒，输出 `results\data\cite.csv` 与 `results\data\cite-stats.txt`。
+第一条调模型，20 条约 40–55 秒；第二条纯本地算分，几秒。
 
-预期数字：
+**`--chunks` 和 `--hits` 必须出自同一次切块**。原因不显然：`chunk_id` 只是顺序编号（c0001、c0002…），不是内容指纹——平铺切 398 块、结构化切 405 块，编号都从 c0001 排起，所以拿平铺的 hits 去配结构化块，每个 id 都「存在」，却能取到完全不相干的段落，模型只会回一句「未提及」，而脚本不会报错。2026-12-10 就踩过这个坑，成绩是 9/20。现在 `cite.py` 会用页码做交叉校验，错配直接拒跑（真要跨套跑加 `--skip-align-check`）。
 
-| 项目 | 预期 |
-|---|---|
-| JSON 解析成功率 | 20/20 |
-| citation 总条数 | 34 |
-| 逐字匹配率 | 20/20 = 1.000 |
-| 严格子串命中 | 34/34 |
-| 编造 chunk_id / 序号越界 | 0 / 0 |
+预期数字（两档都列出来，别混着比）：
+
+| 项目 | 平铺 398 块（历史基线） | 结构化 405 块 + 精排（现行默认） |
+|---|---|---|
+| JSON 解析成功率 | 20/20 | 20/20 |
+| citation 总条数 | 34 | 28 |
+| 逐字匹配率 | 20/20 = 1.000 | **19/20 = 0.950** |
+| 严格子串命中 | 34/34 | — |
+| 编造 chunk_id / 序号越界 | 0 / 0 | 0 / 0 |
+| `〔n〕` 被当数值 | 1 次（c08「提高到〔1〕岁」） | **0 次**（c08「五年累计提高1岁」） |
 
 **这一步的结论有前提**：上下文给的是 R3 的 top-5，正确块已经在里面，模型等于做复制粘贴。它证明"料对时会老实抄"，不证明"料不对时不会编"。要测后者得故意给错块。
 
-另外两个已知瑕疵写在 `results\r2-citation.md`：c08 把表格脚注 `〔1〕` 当数值（引用真、答案错）、s12 拆出 5 字短引用（判定满分但撑不起句级高亮）。判定若要加"quote ≥8 字"门槛，重算后是 19/20 = 0.950。
+剩下的已知瑕疵写在 `results\r2-citation.md` 与 `ACCEPTANCE.md`：s12 拆出 5 字短引用（判定满分但撑不起句级高亮）；结构化档新增 c08 第二条引用 62.5 分，原因是 256 字窗口把表格一行从中间切断、模型跨块拼句只引了其中一块。判定若要加"quote ≥8 字"门槛，平铺档重算后是 19/20 = 0.950。
 
 ---
 
@@ -374,8 +413,11 @@ node .\scripts\r4-shot.mjs
 | 256 + BM25 | 0.967 | `hits_v2_bm25.csv` |
 | **256 + BM25 + 精排** | **1.000（30/30）** | `hits_v2_rerank.csv` |
 | **表格结构化 + BM25 + 精排（现行默认）** | **1.000（30/30），Top1 27/30 = 90.0%** | `hits_v2new_rerank.csv` |
+| docB + BM25 | 0.767（23/30，可答题 23/23） | `hits_docB_bm25.csv` |
+| docB + BM25 + 精排 | 0.733（22/30，跨页题 c05 掉出前五） | `hits_docB_rerank.csv` |
 | R2 JSON 解析率 | 20/20 | `cite_raw.jsonl` 的 `parse_ok` |
-| R2 逐字匹配 | 20/20 = 1.000 | `cite-stats.txt` |
+| R2 逐字匹配（平铺基线） | 20/20 = 1.000 | `cite-stats.txt` |
+| R2 逐字匹配（结构化 + 精排，现行档） | 19/20 = 0.950，`〔n〕` 误读 0 次 | `cite-struct-stats.txt` |
 | R4 高亮 | 5/5 全对，重心偏移 ≤2.3% | `r4-highlight.png` + 状态行 |
 
 数字对得上，说明环境、数据、脚本三者一致。对不上，先查 Python 包版本（`pip check`），再查模型是不是下成了 onnx 那套。
@@ -400,13 +442,14 @@ node .\scripts\r4-shot.mjs
 | `p3_embed_retrieve.py` | 纯向量检索 + 输出 hits，支持 `--chunks tag=路径` |
 | `rejudge_hits.py` | 修正版命中判定（按页为主，hint 只做辅助） |
 | `bm25.py` | BM25 实现：jieba 分词、自建索引、归一化 |
-| `p5_bm25.py` | 向量 + BM25 混合，支持 `--chunks` / `--emb` / `--out` 做变体对比 |
-| `p6_rerank.py` | 混合取 top-20 再精排取 top-5，产出 `hits_v2_rerank.csv` |
+| `p5_bm25.py` | 向量 + BM25 混合，支持 `--chunks` / `--emb` / `--out` / `--gold` / `--table-qids` 做变体对比 |
+| `p6_rerank.py` | 混合取 top-20 再精排取 top-5，参数同上，产出 `hits_v2_rerank.csv` |
 | `chain.py` | 端到端入口：一份 PDF 一个命令跑完整链，检索已接精排 |
 | `demo.py` | 早期 demo（已被 `chain.py` 取代，留作对照） |
+| `llm_client.py` | 最小模型客户端：只发请求、收结果，`LLM_API_KEY` 从环境变量读，`LLM_API_URL` 可换端点 |
 | `prompt.txt` | R2 的 prompt：JSON 结构 + 三条硬约束 + 虚构示例 |
-| `cite.py` | R2 调用：取 top-5 拼上下文、调 DeepSeek 要 JSON、落盘 `cite_raw.jsonl` |
-| `verify_cite.py` | R2 校验：归一化 + `rapidfuzz`，输出 `cite.csv` 与 `cite-stats.txt` |
+| `cite.py` | R2 调用：取 top-5 拼上下文、调 DeepSeek 要 JSON、落盘；支持 `--chunks` / `--hits` / `--out`，并做页码交叉校验防块错配 |
+| `verify_cite.py` | R2 校验：归一化 + `rapidfuzz`，输出 `cite.csv` 与 `cite-stats.txt`；参数 `--raw` / `--chunks` / `--out` / `--stats` |
 | `r4.html` | R4 最小页面：pdf.js 渲染 + bbox 画框 + 墨迹量化 |
 | `r4-shot.mjs` | R4 截图：puppeteer-core 驱动本机 Edge，等 `window.__done` 后截 |
 
@@ -426,7 +469,10 @@ node .\scripts\r4-shot.mjs
 | 同一页内容重复 | v1 把同页两节各切一遍 | 用 v2 |
 | cross 题全判 0/8 | 判定脚本把 `A|B` 式 hint 整串匹配 | 按页判定，hint 只做辅助 |
 | R2 报 `LLM_API_KEY 未设置` | 用的是旧终端，环境变量是后设的 | 重开终端，或先 `$env:LLM_API_KEY=[Environment]::GetEnvironmentVariable('LLM_API_KEY','User')` |
-| R2 引用满分但答案错 | 表格脚注 `〔n〕` 被当数值（c08） | 切块阶段挑出注号，或 prompt 里声明注号不是数值 |
+| R2 引用满分但答案错 | 表格脚注 `〔n〕` 被当数值（c08） | **已解（2026-12-10）**：开表格结构化切块后 `〔n〕` 不再出现在答案里；旧路可照旧用 prompt 声明注号不是数值 |
+| 换了切块就大面积「未提及」 | `chunk_id` 只是顺序号，不是内容指纹；hits 与 chunks 跨套用，块全错位 | `cite.py` 已加页码交叉校验，错配直接拒跑；换切块就重算 hits |
+| `--chunks` 传了但 `docA` 还是老块 | `chain.py` 的 `KNOWN["docA"]` 命中缓存，参数被绕过 | 缓存名带 `_struct` 后缀区分，别只改切块参数 |
+| 重算向量哈希对不上 | 浮点累加顺序（批次）导致尾数差 | 比余弦/最大差，别比 SHA256；`*_ids.json` 可以逐字节比 |
 | 浏览器打开页面一片空白 | `file://` 打开，pdf.js 取 PDF 被 CORS 拦 | 必须起 `http.server` |
 | pdf.js 停在下 `getDocument` 不返回 | 用了 `--virtual-time-budget`，fetch 在虚拟时间下死锁 | 改用 puppeteer-core 等 `window.__done` |
 | 截图里没有画框 | `--dump-dom`/`--screenshot` 只在 load 后抓一次 | 用 `waitForFunction` 等异步渲染完成 |

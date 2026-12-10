@@ -114,6 +114,10 @@ def main() -> None:
     ap.add_argument("--chunks", type=Path, default=DEFAULT_CHUNKS, help="块文件（jsonl）")
     ap.add_argument("--emb", type=Path, default=DEFAULT_EMB, help="块向量（npy，行序须与块文件一致）")
     ap.add_argument("--out", type=Path, default=RESULTS / "hits_v2_bm25.csv", help="命中明细输出路径")
+    ap.add_argument("--gold", type=Path, default=GOLD,
+                    help="题集。docB 也用 gold/qa.csv：它的 30 道题就是 qa.csv 去掉 5 道拒答题")
+    ap.add_argument("--table-qids", default="docA",
+                    help="哪些题算「表格题」。传 none 关掉，或传 s01,s02 列表")
     args = ap.parse_args()
 
     records = [json.loads(line) for line in args.chunks.open(encoding="utf-8")]
@@ -135,7 +139,13 @@ def main() -> None:
     print("分词完成，建 BM25 索引", flush=True)
     index = build_index(docs)
 
-    rows = [row for row in csv.DictReader(GOLD.open(encoding="utf-8-sig")) if row["type"] != "refuse"]
+    rows = [row for row in csv.DictReader(args.gold.open(encoding="utf-8-sig")) if row["type"] != "refuse"]
+    if args.table_qids == "docA":
+        table_qids = TABLE_PAGE_QIDS
+    elif args.table_qids.lower() == "none":
+        table_qids = set()
+    else:
+        table_qids = {q.strip() for q in args.table_qids.split(",") if q.strip()}
 
     # 题目向量：直接复用 emb 缓存里对应的块不现实，单独编码一次最省事
     from sentence_transformers import SentenceTransformer
@@ -156,7 +166,7 @@ def main() -> None:
         stats[row["type"]][1] += 1
         stats["total"][0] += hit
         stats["total"][1] += 1
-        if row["qid"] in TABLE_PAGE_QIDS:
+        if row["qid"] in table_qids:
             stats["table"][0] += hit
             stats["table"][1] += 1
         out_rows.append({

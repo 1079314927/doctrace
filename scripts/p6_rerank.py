@@ -49,6 +49,11 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="向量 + BM25 取 top-20，再精排取 top-5")
     ap.add_argument("--chunks", type=Path, default=CHUNKS)
     ap.add_argument("--emb", type=Path, default=EMB)
+    ap.add_argument("--gold", type=Path, default=GOLD,
+                    help="题集。docA 用 gold/qa.csv（自动跳过 refuse）；docB 也是这份，"
+                         "因为 docB 的 30 道题就是 qa.csv 去掉 5 道拒答题")
+    ap.add_argument("--table-qids", default="docA",
+                    help="哪些题算「表格题」，用于分组统计。传 none 关掉，或传 s01,s02 这样的列表")
     ap.add_argument("--out", type=Path, default=RESULTS / "hits_v2_rerank.csv")
     ap.add_argument("--top-n", type=int, default=TOP_N, help="精排候选数（先粗排取这么多）")
     ap.add_argument("--model", type=Path, default=MODEL)
@@ -67,7 +72,13 @@ def main() -> None:
     index = p5.build_index(docs)
     print("BM25 索引建好", flush=True)
 
-    rows = [row for row in csv.DictReader(GOLD.open(encoding="utf-8-sig")) if row["type"] != "refuse"]
+    rows = [row for row in csv.DictReader(args.gold.open(encoding="utf-8-sig")) if row["type"] != "refuse"]
+    if args.table_qids == "docA":
+        table_qids = p5.TABLE_PAGE_QIDS
+    elif args.table_qids.lower() == "none":
+        table_qids = set()
+    else:
+        table_qids = {q.strip() for q in args.table_qids.split(",") if q.strip()}
 
     from sentence_transformers import SentenceTransformer
     from sentence_transformers import CrossEncoder
@@ -101,7 +112,7 @@ def main() -> None:
         stats[row["type"]][1] += 1
         stats["total"][0] += hit
         stats["total"][1] += 1
-        if row["qid"] in p5.TABLE_PAGE_QIDS:
+        if row["qid"] in table_qids:
             stats["table"][0] += hit
             stats["table"][1] += 1
         out_rows.append({

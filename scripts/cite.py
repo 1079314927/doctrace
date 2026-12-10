@@ -6,16 +6,15 @@
   3. 调 DeepSeek，要 JSON
   4. 原样落盘到 out/cite_raw.jsonl，解析失败也照存
 """
+import argparse
 import csv
 import json
-import sys
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, r"D:\Code\fastapi-learn\eval")
-from llm_client import chat  # noqa: E402
+from llm_client import chat
 
+ROOT = Path(__file__).resolve().parents[1]
 CHUNKS = ROOT / "out" / "data" / "chunks" / "chunks_v2_256.jsonl"
 HITS = ROOT / "results" / "data" / "hits_v2_bm25.csv"
 QA = ROOT / "gold" / "qa.csv"
@@ -23,9 +22,9 @@ PROMPT = ROOT / "scripts" / "prompt.txt"
 OUT = ROOT / "out" / "checks" / "cite_raw.jsonl"
 
 
-def load_chunks():
+def load_chunks(path: Path):
     index = {}
-    with CHUNKS.open(encoding="utf-8") as fh:
+    with path.open(encoding="utf-8") as fh:
         for line in fh:
             line = line.strip()
             if not line:
@@ -35,14 +34,43 @@ def load_chunks():
     return index
 
 
-def load_hits():
-    with HITS.open(encoding="utf-8-sig", newline="") as fh:
+def load_hits(path: Path):
+    with path.open(encoding="utf-8-sig", newline="") as fh:
         return list(csv.DictReader(fh))
 
 
-def load_questions():
-    with QA.open(encoding="utf-8-sig", newline="") as fh:
+def load_questions(path: Path):
+    with path.open(encoding="utf-8-sig", newline="") as fh:
         return {row["qid"]: row for row in csv.DictReader(fh)}
+
+
+def check_alignment(hits, chunks):
+    """核对命中清单和切块文件是不是同一次切块出来的。
+
+    为什么需要这道检查：chunk_id 只是顺序编号（c0001、c0002…），不是内容指纹。
+    平铺切 398 块、结构化切 405 块，编号都从 c0001 排起，所以拿平铺版的
+    hits 去配结构化块，每个 id 都「存在」，却能取到完全不相干的段落——
+    模型只能说「未提及」，而脚本一声不响。用页码做交叉校验能直接抓住这种错配。
+    """
+    bad = []
+    for rec in hits:
+        ids = (rec.get("top5_ids") or "").split("|")
+        pages = (rec.get("top5_pages") or "").split("|")
+        if len(ids) != len(pages):
+            continue
+        for cid, pg in zip(ids, pages):
+            chunk = chunks.get(cid)
+            if chunk is None:
+                bad.append(f"{rec['qid']}:{cid} 不在切块文件里")
+                continue
+            try:
+                lo, hi = (int(x) for x in pg.split("-"))
+                cs, ce = int(chunk["page_start"]), int(chunk["page_end"])
+            except (ValueError, KeyError):
+                continue
+            if ce < lo or cs > hi:
+                bad.append(f"{rec['qid']}:{cid} 记为 {pg} 页，块实际在 {cs}-{ce} 页")
+    return bad
 
 
 def build_context(ids, chunks):
@@ -67,10 +95,33 @@ def parse_json(text):
 
 
 def main():
-    chunks = load_chunks()
-    hits = load_hits()
-    questions = load_questions()
+    ap = argparse.ArgumentParser(description="R2 第一步：拿 top-5 当上下文问模型，收集 JSON 输出")
+    ap.add_argument("--chunks", type=Path, default=CHUNKS,
+                    help="切块文件。默认平铺 398 块版；用结构化版传 chunks_v2new_256.jsonl")
+    ap.add_argument("--hits", type=Path, default=HITS,
+                    help="命中明细，决定抽哪 20 题、以及每题给哪五块")
+    ap.add_argument("--out", type=Path, default=OUT, help="输出 jsonl")
+    ap.add_argument("--skip-align-check", action="store_true",
+                    help="跳过页码交叉校验（仅在明知要跨套跑的时候用）")
+    args = ap.parse_args()
+
+    chunks = load_chunks(args.chunks)
+    hits = load_hits(args.hits)
+    questions = load_questions(QA)
     system_prompt = PROMPT.read_text(encoding="utf-8")
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    print(f"切块：{args.chunks.name}（{len(chunks)} 块）")
+
+    if not args.skip_align_check:
+        bad = check_alignment(hits, chunks)
+        if bad:
+            print(f"\n[错配] 命中清单 {args.hits.name} 和切块 {args.chunks.name} 对不上，共 {len(bad)} 处：")
+            for line in bad[:5]:
+                print("  " + line)
+            raise SystemExit(
+                "\n命中清单必须用同一次切块算出来的那份（结构化块配结构化 hits）。"
+                "\n如果确认要跨套跑，加 --skip-align-check。"
+            )
 
     singles = sorted(r["qid"] for r in hits if r["type"] == "single")
     crosses = sorted(r["qid"] for r in hits if r["type"] == "cross")
@@ -79,7 +130,7 @@ def main():
 
     ok = fail = 0
     t0 = time.time()
-    with OUT.open("w", encoding="utf-8") as fh:
+    with args.out.open("w", encoding="utf-8") as fh:
         for idx, qid in enumerate(picked, 1):
             row = next(r for r in hits if r["qid"] == qid)
             ids = row["top5_ids"].split("|")
@@ -123,7 +174,7 @@ def main():
 
     cost = time.time() - t0
     print(f"\n完成：解析成功 {ok}、失败 {fail}、耗时 {cost:.1f} 秒")
-    print(f"输出：{OUT}")
+    print(f"输出：{args.out}")
 
 
 if __name__ == "__main__":
