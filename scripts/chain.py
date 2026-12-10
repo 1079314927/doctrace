@@ -34,6 +34,8 @@ if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
 import bm25 as bm  # noqa: E402
+import answer_core as ac  # noqa: E402
+from chunk_window import ChunkWindow  # noqa: E402
 from demo import (  # noqa: E402
     HTML_HEAD,
     MODEL,
@@ -481,6 +483,7 @@ def answer_one(question: str, recs: list[dict], vecs: np.ndarray,
         "question": question,
         "sub_questions": subs,
         "candidates": candidates,
+        "order": order,
         "top_page": candidates[0]["page"],
         "top_chunk": candidates[0]["chunk_id"],
         "needle": candidates[0]["needle"],
@@ -489,8 +492,9 @@ def answer_one(question: str, recs: list[dict], vecs: np.ndarray,
 
 EXTRA_CSS = """ .cands{display:flex;flex-direction:column;gap:14px}
  .c{background:#fff;border-radius:14px;padding:16px 22px;box-shadow:0 2px 10px rgba(20,30,50,.07);
-   border-left:6px solid #dde3ea}
+   border-left:6px solid #dde3ea;scroll-margin-top:24px}
  .c.first{border-left-color:#2e7d32}
+ .c:target{outline:3px solid #2e7d32;outline-offset:3px}
  .ch{display:flex;align-items:baseline;gap:14px}
  .rk{font-size:22px;font-weight:700;color:#8894a2;min-width:34px}
  .c.first .rk{color:#2e7d32}
@@ -501,7 +505,134 @@ EXTRA_CSS = """ .cands{display:flex;flex-direction:column;gap:14px}
  .shot{margin-top:10px}
  .shot img{width:1200px;border:1px solid #e3e7ec;border-radius:8px}
  .cap{margin-top:5px;font-size:12.5px;color:#98a2ac}
+ .ans{margin-top:22px;background:#fff;border:1px solid #cfe6d6;border-left:6px solid #2e7d32;
+   border-radius:14px;padding:20px 26px 18px;box-shadow:0 2px 10px rgba(20,30,50,.07)}
+ .ans-h{font-size:13px;font-weight:700;color:#2e7d32;letter-spacing:.12em}
+ .ans-t{margin-top:10px;font-size:22px;line-height:1.9;font-weight:600;color:#1f2329}
+ .aline{margin-top:3px}
+ .aline:first-child{margin-top:0}
+ .sup{font-size:12.5px;font-weight:700;color:#2e7d32;background:#e8f3ea;border-radius:9px;
+   padding:1px 6px;margin-left:3px;text-decoration:none;vertical-align:super;line-height:1}
+ .sup:hover{background:#cfe8d5}
+ .basis{margin-top:12px;font-size:13.5px;color:#5b6773;line-height:1.7}
+ .basis summary{cursor:pointer;color:#2e7d32;font-weight:600}
+ .basis ol{margin:8px 0 0 22px}
+ .basis li{margin:7px 0}
+ .basis a{color:#2e7d32;text-decoration:none}
+ .ans.warn{border-left-color:#c98a2e;border-color:#f0dfc0;background:#fffaf1}
+ .ans.warn .ans-h{color:#a86b12}
+ .ans.warn .ans-t{font-size:19px;font-weight:600;color:#4a3a22}
+ .extra{margin-top:14px;background:#fbfcfd;border:1px dashed #c9d3dd;border-radius:12px;
+   padding:14px 20px;scroll-margin-top:24px}
+ .extra:target{outline:3px solid #2e7d32;outline-offset:3px}
+ .extra .eh{font-size:13px;color:#63707c}
+ .extra .eh b{color:#1f2329}
+ .extra .et{margin-top:6px;font-size:14px;line-height:1.7;color:#3a434d}
  """
+
+
+def pack_answer(res: ac.AnswerResult, item: dict, recs: list[dict], win: ChunkWindow) -> dict:
+    """把 AnswerResult 压成页面要的形状：答案句、引文、补充块（引到五候选之外的块）。"""
+    by_id = {r["chunk_id"]: r for r in recs}
+    cands = {c["chunk_id"]: c for c in item["candidates"]}
+    parsed = res.parsed or {}
+    answers = parsed.get("answer") or []
+    if isinstance(answers, str):
+        answers = [{"text": answers, "citation": None}]
+    answers = [{"text": str(a.get("text", "")), "citation": a.get("citation")}
+               for a in answers if isinstance(a, dict)]
+
+    citations = []
+    for n, c in enumerate([x for x in (parsed.get("citations") or []) if isinstance(x, dict)], 1):
+        cid = str(c.get("chunk_id"))
+        rec = by_id.get(cid)
+        citations.append({
+            "n": n, "chunk_id": cid, "quote": str(c.get("quote") or ""),
+            "page": rec["page_start"] if rec else None,
+            "rank": cands[cid]["rank"] if cid in cands else None,
+        })
+
+    extras, seen = [], set()
+    used = {a.get("citation") for a in answers if isinstance(a.get("citation"), int)}
+    for c in citations:
+        if c["n"] not in used or c["chunk_id"] in cands or c["chunk_id"] in seen:
+            continue
+        seen.add(c["chunk_id"])
+        text = win.context_text(c["chunk_id"])
+        head, _, body = text.partition("\n")
+        if body and " > " in head:          # 章节路径不重复占篇幅，只留正文
+            text = body
+        extras.append({"chunk_id": c["chunk_id"], "page": c["page"], "text": text[:700]})
+
+    return {"ok": res.ok, "refused": res.refused, "retried": res.retried,
+            "issues": res.issues, "answers": answers, "citations": citations,
+            "extras": extras}
+
+
+def render_answer_card(item: dict) -> str:
+    """结果页顶部的答案卡。没答案、拒答、校验没过，各给各的话。"""
+    a = item.get("answer")
+    if not a:
+        return ""
+    if a.get("refused"):
+        return ('<div class="ans warn"><div class="ans-h">答案</div>'
+                '<div class="ans-t">文档中未提及相关内容</div>'
+                '<div class="basis">给定原文里找不到这题的依据；下面五个候选仍摊开，供您核对。</div></div>')
+    if not a.get("ok"):
+        if a.get("error"):
+            head, note = "只指位置", "答案服务这次没连上，先把检索到的五个位置指给您。"
+        else:
+            head = "只指位置"
+            why = "；".join(a.get("issues", [])[:2]) or "逐字校验没过"
+            note = f"这题没能给出通过校验的答案，不展示答案文本（{escape(why)}）。"
+        return (f'<div class="ans warn"><div class="ans-h">{head}</div>'
+                f'<div class="ans-t">这题先只指位置，不硬答。</div>'
+                f'<div class="basis">{note}下面五个候选是检索到的原文位置。</div></div>')
+
+    cites = {c["n"]: c for c in a.get("citations", [])}
+    pieces = []
+    for ans in a.get("answers", []):
+        text = escape(ans.get("text", ""))
+        n = ans.get("citation")
+        sup = ""
+        if isinstance(n, int) and n in cites:
+            c = cites[n]
+            target = f'#cand-{c["rank"]}' if c.get("rank") else f'#extra-{c["chunk_id"]}'
+            sup = f'<a class="sup" href="{target}">〔{n}〕</a>'
+        pieces.append(f'<div class="aline">{text}{sup}</div>')
+
+    basis = []
+    used = {ans.get("citation") for ans in a.get("answers", []) if isinstance(ans.get("citation"), int)}
+    for c in a.get("citations", []):
+        if c["n"] not in used:
+            continue
+        target = f'#cand-{c["rank"]}' if c.get("rank") else f'#extra-{c["chunk_id"]}'
+        where = f'第{c["page"]}页 · {c["chunk_id"]}' if c.get("page") else c["chunk_id"]
+        quote = escape(c.get("quote", ""))
+        if len(quote) > 80:
+            quote = quote[:80] + "…"
+        basis.append(f'<li><a href="{target}">〔{c["n"]}〕{where}</a>　“{quote}”</li>')
+    basis_html = ""
+    if basis:
+        basis_html = ('<details class="basis"><summary>答案依据 · '
+                      f'{len(basis)} 条逐字引文（点角标可跳到候选）</summary>'
+                      f'<ol>{"".join(basis)}</ol></details>')
+
+    return (f'<div class="ans"><div class="ans-h">答案</div>'
+            f'<div class="ans-t">{"".join(pieces)}</div>{basis_html}</div>')
+
+
+def render_extras(item: dict) -> str:
+    """答案引到五候选之外的块时，补一小块原文；只给依据，不占候选席位。"""
+    a = item.get("answer") or {}
+    blocks = []
+    for e in a.get("extras", []):
+        page = f'第{e["page"]}页' if e.get("page") else ""
+        blocks.append(
+            f'<div class="extra" id="extra-{e["chunk_id"]}">'
+            f'<div class="eh">答案补充依据 · <b>{e["chunk_id"]}</b>　{page}</div>'
+            f'<div class="et">{escape(e["text"])}</div></div>')
+    return "".join(blocks)
 
 
 def build_free_html(item: dict, path: Path, *, kind: str, pages: int,
@@ -519,7 +650,7 @@ def build_free_html(item: dict, path: Path, *, kind: str, pages: int,
             shown = escape(c["body"][:260])
         head = "最可能" if c["rank"] == 1 else f"第 {c['rank']} 候选"
         cards.append(
-            f'<div class="c{" first" if c["rank"] == 1 else ""}">'
+            f'<div class="c{" first" if c["rank"] == 1 else ""}" id="cand-{c["rank"]}">'
             f'<div class="ch"><div class="rk">{c["rank"]}</div>'
             f'<div class="meta"><b>{escape(head)}</b>　{c["chunk_id"]}　原页 {c["pages"]}'
             f'　→ 标在第 {c["page"]} 页</div>'
@@ -528,15 +659,25 @@ def build_free_html(item: dict, path: Path, *, kind: str, pages: int,
             f'<div class="txt">{shown}</div></div>'
         )
 
+    answer_card = render_answer_card(item)
+    if item.get("answer"):
+        qa = ("答案卡在题目下方；五个候选原样保留，既是退路，也是核对入口。"
+              if item["answer"].get("ok") and not item["answer"].get("refused")
+              else "答案卡在题目下方；五个候选原样保留，可自行核对。")
+    else:
+        qa = ("五个候选都给了原页和命中的那一句（黄底）。"
+              "<b>第 1 名只有八成把握，但正确答案一定在这五个里</b>——所以五个都摊开，您自己核。")
+
     parts = [
         HTML_HEAD.replace("</style>", EXTRA_CSS + "</style>"),
-        "<h1>问一句，五个候选都指给你看</h1>",
+        "<h1>问一句，先给答案，再指到那一页</h1>" if answer_card else "<h1>问一句，五个候选都指给你看</h1>",
         f'<p class="sub">{escape(pdf_name)} · {pages} 页 · {n_chunks} 块 · '
         f'向量（0.5）+ BM25（0.5）混合检索，再精排取前五 · {kind_word}。</p>',
         f'<div class="q"><div class="qt">{escape(item["question"])}</div>'
-        f'<div class="qa">五个候选都给了原页和命中的那一句（黄底）。'
-        f'<b>第 1 名只有八成把握，但正确答案一定在这五个里</b>——所以五个都摊开，您自己核。</div></div>',
+        f'<div class="qa">{qa}</div></div>',
+        answer_card,
         f'<div class="cands">{"".join(cards)}</div>',
+        render_extras(item),
         "</div></body></html>",
     ]
     path.write_text("\n".join(parts), encoding="utf-8")
@@ -548,6 +689,8 @@ def main() -> None:
     ap.add_argument("--q", required=True, help="要问的问题")
     ap.add_argument("--max-chars", type=int, default=256, help="新建块时的字数上限，默认 256")
     ap.add_argument("--img", action="store_true", help="额外裁一张命中行的小图（默认不出图，卡片里的字已经够看）")
+    ap.add_argument("--answer", action="store_true",
+                    help="额外调模型生成答案卡（默认关；开了才有顶部答案，失败自动退回只指位置）")
     # ↓ 这个参数当前没有任何调用方，是给二期"网页上传 + 网页进度条"预留的接口，别当死代码删掉。
     #   不传它：程序行为与以前一模一样，一行都不多走。
     #   传了它：每次刷新额外把 {"pct": 62.4, "text": "逐块生成 第 88/124 块", "finished": false}
@@ -585,6 +728,24 @@ def main() -> None:
 
     print(f"[4/4] 五个候选逐一回框并裁图", flush=True)
     item = answer_one(args.q, recs, vecs, model, pdf, kind, content, slug, index, args.img)
+
+    if args.answer:
+        print(f"[答案] 生成并逐字校验", flush=True)
+        try:
+            win = ChunkWindow(chunk_path)
+            prompt = (HERE / "prompt_answer.txt").read_text(encoding="utf-8")
+            res = ac.generate(args.q, item["order"], recs, win, prompt)
+            item["answer"] = pack_answer(res, item, recs, win)
+            if res.refused:
+                print("  拒答：文档中未提及相关内容")
+            elif res.ok:
+                print(f"  通过：{len(res.scores)} 条引文，最低 {min(res.scores) if res.scores else '-'}")
+            else:
+                print(f"  只指位置：{'；'.join(res.issues[:2])}")
+        except Exception as exc:  # 答案层失败不能拖垮结果页，五候选照出
+            item["answer"] = {"ok": False, "refused": False, "issues": [], "answers": [],
+                              "citations": [], "extras": [], "error": str(exc)}
+            print(f"  答案层失败，退回只指位置：{exc}")
     html = RESULTS / f"chain-{slug}.html"
     build_free_html(item, html, kind=kind, pages=n_pages, n_chunks=len(recs), pdf_name=pdf.name)
     print(f"\n完成，{time.time() - t_all:.0f} 秒 → {html}")

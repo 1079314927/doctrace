@@ -28,8 +28,9 @@
  .cap{margin-top:8px;font-size:13px;color:#98a2ac}
  .cands{display:flex;flex-direction:column;gap:14px}
  .c{background:#fff;border-radius:14px;padding:16px 22px;box-shadow:0 2px 10px rgba(20,30,50,.07);
-   border-left:6px solid #dde3ea}
+   border-left:6px solid #dde3ea;scroll-margin-top:24px}
  .c.first{border-left-color:#2e7d32}
+ .c:target{outline:3px solid #2e7d32;outline-offset:3px}
  .ch{display:flex;align-items:baseline;gap:14px}
  .rk{font-size:22px;font-weight:700;color:#8894a2;min-width:34px}
  .c.first .rk{color:#2e7d32}
@@ -40,10 +41,35 @@
  .shot{margin-top:10px}
  .shot img{width:1200px;border:1px solid #e3e7ec;border-radius:8px}
  .cap{margin-top:5px;font-size:12.5px;color:#98a2ac}
+ .ans{margin-top:22px;background:#fff;border:1px solid #cfe6d6;border-left:6px solid #2e7d32;
+   border-radius:14px;padding:20px 26px 18px;box-shadow:0 2px 10px rgba(20,30,50,.07)}
+ .ans-h{font-size:13px;font-weight:700;color:#2e7d32;letter-spacing:.12em}
+ .ans-t{margin-top:10px;font-size:22px;line-height:1.9;font-weight:600;color:#1f2329}
+ .aline{margin-top:3px}
+ .aline:first-child{margin-top:0}
+ .sup{font-size:12.5px;font-weight:700;color:#2e7d32;background:#e8f3ea;border-radius:9px;
+   padding:1px 6px;margin-left:3px;text-decoration:none;vertical-align:super;line-height:1}
+ .sup:hover{background:#cfe8d5}
+ .basis{margin-top:12px;font-size:13.5px;color:#5b6773;line-height:1.7}
+ .basis summary{cursor:pointer;color:#2e7d32;font-weight:600}
+ .basis ol{margin:8px 0 0 22px}
+ .basis li{margin:7px 0}
+ .basis a{color:#2e7d32;text-decoration:none}
+ .ans.warn{border-left-color:#c98a2e;border-color:#f0dfc0;background:#fffaf1}
+ .ans.warn .ans-h{color:#a86b12}
+ .ans.warn .ans-t{font-size:19px;font-weight:600;color:#4a3a22}
+ .extra{margin-top:14px;background:#fbfcfd;border:1px dashed #c9d3dd;border-radius:12px;
+   padding:14px 20px;scroll-margin-top:24px}
+ .extra:target{outline:3px solid #2e7d32;outline-offset:3px}
+ .extra .eh{font-size:13px;color:#63707c}
+ .extra .eh b{color:#1f2329}
+ .extra .et{margin-top:6px;font-size:14px;line-height:1.7;color:#3a434d}
  </style></head><body><div class="wrap">
 
-<h1>问一句，五个候选都指给你看</h1>
+<h1>问一句，先给答案，再指到那一页</h1>
 <p class="sub">docA-text.pdf · 147 页 · 405 块 · 向量（0.5）+ BM25（0.5）混合检索，再精排取前五 · 黄底压在原文那句话上。</p>
-<div class="q"><div class="qt">人均预期寿命提高目标与每千人口执业（助理）医师数目标分别是多少？</div><div class="qa">五个候选都给了原页和命中的那一句（黄底）。<b>第 1 名只有八成把握，但正确答案一定在这五个里</b>——所以五个都摊开，您自己核。</div></div>
-<div class="cands"><div class="c first"><div class="ch"><div class="rk">1</div><div class="meta"><b>最可能</b>　c0030　原页 15-15　→ 标在第 15 页</div><div class="sc">向量 0.63　BM25 52.5　精排 0.889</div></div><div class="txt">居民人均可支配收入增长（%）｜2020年=2.1｜2025年=未设目标｜年均/累计=与GDP增长基本同步｜属性=预期性指标=8.城镇调查失业率（%）｜2020年=5.2｜2025年=未设目标｜年均/累计=＜5.5｜属性=预期性指标=9.劳动年龄人口平均受教育年限（年）｜2020年=10.8｜2025年=11.3｜年均/累计=未设目标｜属性=约束性指标=10.每千人口拥有执业（助理）医师数（人）｜2020年=2.9｜2025年=3.2｜年均/累计=未设目标｜属性=预期性指标=11.基本养老保险参保率（%）｜2</div></div><div class="c"><div class="ch"><div class="rk">2</div><div class="meta"><b>第 2 候选</b>　c0031　原页 15-15　→ 标在第 15 页</div><div class="sc">向量 0.63　BM25 40.2　精排 0.365</div></div><div class="txt">2.9｜2025年=3.2｜年均/累计=未设目标｜属性=预期性指标=11.基本养老保险参保率（%）｜2020年=91｜2025年=95｜年均/累计=未设目标｜属性=预期性指标=12.每千人口拥有3岁以下婴幼儿托位数（个）｜2020年=1.8｜2025年=4.5｜年均/累计=未设目标｜属性=预期性指标=13.人均预期寿命（岁）｜2020年=77.3*｜2025年=未设目标｜年均/累计=五年累计1｜属性=预期性类别=绿色生态｜指标=14.单位GDP能源消耗降低（%）｜2020年=未设目标｜2025年=未设目标｜</div></div><div class="c"><div class="ch"><div class="rk">3</div><div class="meta"><b>第 3 候选</b>　c0026　原页 14-14　→ 标在第 14 页</div><div class="sc">向量 0.52　BM25 23.8　精排 0.102</div></div><div class="txt">——民生福祉达到新水平。实现更加充分更高质量就业，城镇调查失业率控制在5.5%以内，居民人均可支配收入增长与国内生产总值增长基本同步，分配结构明显改善，基本公共服务均等化水平明显提高，全民受教育程度不断提升，劳动年龄人口平均受教育年限提高到11.3年，多层次社会保障体系更加健全，基本养老保险参保率提高到95%，卫生健康体系更加完善，<span class="mark">人均预期寿命提高1岁，</span>脱贫攻坚成果巩固拓展，乡村振兴战略全面推进，全体人民共同富裕迈出坚实步伐。——国家治理效能得到新提升。</div></div><div class="c"><div class="ch"><div class="rk">4</div><div class="meta"><b>第 4 候选</b>　c0311　原页 113-113　→ 标在第 113 页</div><div class="sc">向量 0.55　BM25 27.7　精排 0.053</div></div><div class="txt">加快建设分级诊疗体系，积极发展医疗联合体。加强预防、治疗、护理、康复有机衔接。推进国家组织药品和耗材集中带量采购使用改革，发展高端医疗设备。完善创新药物、疫苗、医疗器械等快速审评审批机制，加快临床急需和罕见病治疗药品、医疗器械审评审批，促进临床急需境外已上市新药和医疗器械尽快在境内上市。提升医护人员培养质量与规模，扩大儿科、全科等短缺医师规模，每千人口拥有注册护士数提高到3.8人。实施医师区域注册，<span class="mark">推动医师多机构执业。</span>稳步扩大城乡家庭医生签约服务覆盖范围，提高签约服务质量。</div></div><div class="c"><div class="ch"><div class="rk">5</div><div class="meta"><b>第 5 候选</b>　c0029　原页 15-15　→ 标在第 15 页</div><div class="sc">向量 0.55　BM25 28.3　精排 0.025</div></div><div class="txt">.全社会研发经费投入增长（%）｜2020年=未设目标｜2025年=未设目标｜年均/累计=＞7、力争投入强度高于“十三五”时期实际｜属性=预期性指标=5.每万人口高价值发明专利拥有量（件）｜2020年=6.3｜2025年=12｜年均/累计=未设目标｜属性=预期性指标=6.数字经济核心产业增加值占GDP比重（%）｜2020年=7.8｜2025年=10｜年均/累计=未设目标｜属性=预期性类别=民生福祉｜指标=7.居民人均可支配收入增长（%）｜2020年=2.1｜2025年=未设目标｜年均/累计=与GDP增长基本同</div></div></div>
+<div class="q"><div class="qt">数字经济重点产业包括哪几类？</div><div class="qa">答案卡在题目下方；五个候选原样保留，既是退路，也是核对入口。</div></div>
+<div class="ans"><div class="ans-h">答案</div><div class="ans-t"><div class="aline">数字经济重点产业包括云计算。<a class="sup" href="#cand-3">〔1〕</a></div><div class="aline">包括大数据。<a class="sup" href="#cand-3">〔2〕</a></div><div class="aline">包括物联网。<a class="sup" href="#cand-3">〔3〕</a></div><div class="aline">包括工业互联网。<a class="sup" href="#cand-2">〔4〕</a></div><div class="aline">包括区块链。<a class="sup" href="#cand-2">〔5〕</a></div><div class="aline">包括人工智能。<a class="sup" href="#cand-2">〔6〕</a></div><div class="aline">包括虚拟现实和增强现实。<a class="sup" href="#extra-c0124">〔7〕</a></div></div><details class="basis"><summary>答案依据 · 7 条逐字引文（点角标可跳到候选）</summary><ol><li><a href="#cand-3">〔1〕第45页 · c0122</a>　“01=02｜云计算=大数据云计算=推动大数据采集、清洗、存储、挖掘、分析、可视化算法等技术创新”</li><li><a href="#cand-3">〔2〕第45页 · c0122</a>　“01=03｜云计算=物联网云计算=推动传感器、网络切片、高精度定位等技术创新”</li><li><a href="#cand-3">〔3〕第45页 · c0122</a>　“协同发展云服务与边缘计云计算=算服务，培育车联网、医疗物联网、家居物联网产业。”</li><li><a href="#cand-2">〔4〕第46页 · c0123</a>　“工业互联网打造自主可控的标识解析体系、标准体系、安全管理体系”</li><li><a href="#cand-2">〔5〕第46页 · c0123</a>　“05区块链推动智能合约、共识算法、加密算法、分布式系统等区块链技术创新”</li><li><a href="#cand-2">〔6〕第46页 · c0123</a>　“06人工智能建设重点行业人工智能数据集，发展算法推理训练场景”</li><li><a href="#extra-c0124">〔7〕第46页 · c0124</a>　“07虚拟现实和增强现实推动三维图形生成、动态环境建模、实时动作捕捉、快速渲染处理等技术创新”</li></ol></details></div>
+<div class="cands"><div class="c first" id="cand-1"><div class="ch"><div class="rk">1</div><div class="meta"><b>最可能</b>　c0120　原页 44-45　→ 标在第 44 页</div><div class="sc">向量 0.65　BM25 10.8　精排 0.784</div></div><div class="txt">培育壮大人工智能、大数据、区块链、云计算、<span class="mark">网络安全等新兴数字产业，</span>提升通信设备、核心电子元器件、关键软件等产业水平。构建基于5G的应用场景和产业生态，在智能交通、智慧物流、智慧能源、智慧医疗等重点领域开展试点示范。鼓励企业开放搜索、电商、社交等数据，发展第三方大数据服务产业。促进共享经济、平台经济健康发展。</div></div><div class="c" id="cand-2"><div class="ch"><div class="rk">2</div><div class="meta"><b>第 2 候选</b>　c0123　原页 46-46　→ 标在第 46 页</div><div class="sc">向量 0.62　BM25 8.3　精排 0.438</div></div><div class="txt">工业互联网打造自主可控的标识解析体系、标准体系、安全管理体系，加强工业软件研发应用，培育形成具有国际影响力的工业互联网平台，推进“工业互联网+智能制造”产业生态建设。05区块链推动智能合约、共识算法、加密算法、分布式系统等区块链技术创新，以联盟链为重点发展区块链服务平台和金融科技、供应链管理、政务服务等领域应用方案，完善监管机制。<span class="mark">06人工智能建设重点行业人工智能数据集，</span>发展算法推理训练场景，推进智能医疗装备、智能运载工具、智能识别系统等智能产品设计与制造，推动通用化和行业性人工智能开放平台建设。</div></div><div class="c" id="cand-3"><div class="ch"><div class="rk">3</div><div class="meta"><b>第 3 候选</b>　c0122　原页 45-45　→ 标在第 45 页</div><div class="sc">向量 0.65　BM25 8.2　精排 0.418</div></div><div class="txt">以混合云为重点培育行业解决方案、系云计算=统集成、运维管理等云服务产业。01=02｜云计算=大数据云计算=推动大数据采集、清洗、存储、挖掘、分析、可视化算法等技术创新，培育云计算=数据采集、标注、存储、传输、管理、应用等全生命周期产业体系，完善大云计算=数据标准体系。01=03｜云计算=物联网云计算=推动传感器、网络切片、高精度定位等技术创新，协同发展云服务与边缘计云计算=算服务，培育车联网、医疗物联网、<span class="mark">家居物联网产业。</span></div></div><div class="c" id="cand-4"><div class="ch"><div class="rk">4</div><div class="meta"><b>第 4 候选</b>　c0135　原页 49-49　→ 标在第 49 页</div><div class="sc">向量 0.54　BM25 6.6　精排 0.316</div></div><div class="txt">构建与数字经济发展相适应的政策法规体系。健全共享经济、平台经济和新个体经济管理规范，清理不合理的行政许可、资质资格事项，支持平台企业创新发展、增强国际竞争力。依法依规加强互联网平台经济监管，明确平台企业定位和监管规则，完善垄断认定法律规范，打击垄断和不正当竞争行为。探索建立无人驾驶、在线医疗、金融科技、智能配送等监管框架，完善相关法律法规和伦理审查规则。<span class="mark">健全数字经济统计监测体系。</span></div></div><div class="c" id="cand-5"><div class="ch"><div class="rk">5</div><div class="meta"><b>第 5 候选</b>　c0121　原页 45-45　→ 标在第 45 页</div><div class="sc">向量 0.61　BM25 6.8　精排 0.258</div></div><div class="txt">实施“上云用数赋智”行动，推动数据赋能全产业链协同转型。在重点行业和区域建设若干国际水准的工业互联网平台和数字化转型促进中心，深化研发设计、生产制造、经营管理、市场服务等环节的数字化应用，培育发展个性定制、柔性制造等新模式，<span class="mark">加快产业园区数字化改造。</span>深入推进服务业数字化转型，培育众包设计、智慧物流、新零售等新增长点。加快发展智慧农业，推进农业生产经营和管理服务数字化改造。云计算=加快云操作系统迭代升级，推动超大规模分布式存储、弹性计算、数据虚拟云计算=隔离等技术创新，提高云安全水平。</div></div></div>
+<div class="extra" id="extra-c0124"><div class="eh">答案补充依据 · <b>c0124</b>　第46页</div><div class="et">07虚拟现实和增强现实推动三维图形生成、动态环境建模、实时动作捕捉、快速渲染处理等技术创新，发展虚拟现实整机、感知交互、内容采集制作等设备和开发工具软件、行业解决方案。</div></div>
 </div></body></html>

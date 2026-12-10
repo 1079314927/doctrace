@@ -428,6 +428,24 @@ node .\scripts\r4-shot.mjs
 
 ---
 
+## 9.7 二期：答案生成、评测表与答案卡（约 5 分钟）
+
+```powershell
+# 30 题答案 + 逐字引文闸门（约 2 分钟）
+& .\.venv-doctrace\Scripts\python.exe .\scripts\p8_answer.py
+
+# 汇总成评测表（秒级）
+& .\.venv-doctrace\Scripts\python.exe .\scripts\eval_phase2.py
+
+# 带答案卡的结果页（多一次模型调用，约 8 秒）
+& .\.venv-doctrace\Scripts\python.exe .\scripts\chain.py --pdf .\docs\docA-text.pdf `
+    --q "数字经济重点产业包括哪几类？" --answer
+```
+
+预期：可答 20/20、不可答拒答 10/10、引文闸门 20/20、平均约 2.9 秒/题。结果页顶部是答案卡，答案句的〔n〕可跳到对应候选；引文没过线只显示「只指位置」。
+
+---
+
 ## 10. 一次跑完的验收对照表
 
 | 环节 | 预期数字 | 在哪看 |
@@ -479,7 +497,12 @@ node .\scripts\r4-shot.mjs
 | `p6_rerank.py` | 混合取 top-20 再精排取 top-5，参数同上，产出 `hits_v2_rerank.csv` |
 | `split_question.py` | 把「A 与 B 分别是多少」拆成子问题；拆不干净返回 None（整题退回）。`--gold` 可打印覆盖情况 |
 | `p7_subq.py` | 拆子问题四档对照实验：`base` / `base3` / `base4` / `rr` 同跑一遍，产出 `hits_<tag>_<档>.csv` |
-| `chain.py` | 端到端入口：一份 PDF 一个命令跑完整链，检索已接精排 + 多目标拆句（`SPLIT_SUBQ`） |
+| `chain.py` | 端到端入口：一份 PDF 一个命令跑完整链，检索已接精排 + 多目标拆句（`SPLIT_SUBQ`）；加 `--answer` 出答案卡 |
+| `answer_core.py` | 二期答案核心：拼上下文、调模型、逐条验引文、失败回喂一次；`p8` 与 `chain` 共用 |
+| `p8_answer.py` | 二期 30 题答案 + 闸门评测；支持 `--limit` / `--qid` / `--out` / `--raw` |
+| `eval_phase2.py` | 把金标、逐题结果、原始引用块并成评测表，顺带打印六条验收线 |
+| `make_gold_phase2.py` | 生成二期答案金标并自检（引文逐字命中、页码落在答案页内） |
+| `chain-answer-shot.mjs` | 截带答案卡的结果页；先量 `.wrap` 高度再设视口 |
 | `demo.py` | 早期 demo（已被 `chain.py` 取代，留作对照） |
 | `llm_client.py` | 最小模型客户端：只发请求、收结果，`LLM_API_KEY` 从环境变量读，`LLM_API_URL` 可换端点 |
 | `chunk_window.py` | 块窗口：量相邻块的重叠长度、给「半行开头」的块补行首，供拼上下文与跨块校验共用 |

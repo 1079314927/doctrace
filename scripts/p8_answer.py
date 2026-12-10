@@ -24,10 +24,8 @@ from __future__ import annotations
 import argparse
 import csv
 import json
-import re
 import sys
 import time
-import unicodedata
 from pathlib import Path
 
 import numpy as np
@@ -38,9 +36,9 @@ if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
 import chain  # noqa: E402  复用现行检索链路，避免两套口径各写一份
-import verify_cite as vc  # noqa: E402
+import answer_core as ac  # noqa: E402  答案生成与闸门和结果页共用
+from answer_core import THRESHOLD, keep_text  # noqa: E402
 from chunk_window import ChunkWindow  # noqa: E402
-from llm_client import chat  # noqa: E402
 
 CHUNKS = ROOT / "out" / "data" / "chunks" / "chunks_v2new_256.jsonl"
 EMB = ROOT / "out" / "data" / "emb" / "emb_v2new.npy"
@@ -67,124 +65,6 @@ KEY_CHECKS = {
     "c07": ["10.75", "6.5"],
     "c08": ["1岁", "3.2"],
 }
-
-
-def keep_text(text: str) -> str:
-    """只做全半角统一和去空白，保留标点与小数点——判数字和关键点要用。"""
-    return re.sub(r"\s+", "", unicodedata.normalize("NFKC", str(text)))
-
-
-def parse_json(raw: str) -> dict | None:
-    text = raw.strip()
-    if text.startswith("```"):
-        text = re.sub(r"^```[a-zA-Z]*\s*", "", text)
-        text = re.sub(r"\s*```$", "", text)
-    try:
-        parsed = json.loads(text)
-    except json.JSONDecodeError:
-        start, end = text.find("{"), text.rfind("}")
-        if start == -1 or end <= start:
-            return None
-        try:
-            parsed = json.loads(text[start:end + 1])
-        except json.JSONDecodeError:
-            return None
-    return parsed if isinstance(parsed, dict) else None
-
-
-CELL_FRAG = re.compile(r"\d{2}=\d{2}｜")
-NUM_ROW = re.compile(r"(?<!\d)0[1-9](?!\d)[\u4e00-\u9fa5]")
-LIST_Q = re.compile(r"哪几类|哪些|有哪些|包括什么")
-
-
-def expand_table_blocks(question: str, order: list[int], recs: list[dict]) -> list[int]:
-    """列表题命中表格残片时，把同一小节、相邻页的兄弟块补进上下文（最多 4 块）。
-
-    为什么要补：切块器按字数硬切，一张专栏表会被切成三四块，表题还落在表外。模型只拿到
-    半张表时，会退而用正文里一句「培育壮大……等新兴数字产业」来顶替，答的不是问的那张表。
-    只在题目问「哪几类/哪些」且命中块出现「01=02｜」这类残片时触发，避免给数字题加噪。
-    """
-    if not LIST_Q.search(question):
-        return list(order)
-    anchors = [i for i in order
-               if CELL_FRAG.search(recs[i]["text"])
-               or len(NUM_ROW.findall(recs[i]["text"])) >= 2]
-    if not anchors:
-        return list(order)
-    picked, seen = list(order), set(order)
-    for a in anchors:
-        head = recs[a]["text"].splitlines()[0]
-        p0, p1 = recs[a]["page_start"], recs[a]["page_end"]
-        for j, rec in enumerate(recs):
-            if j in seen or rec["text"].splitlines()[0] != head:
-                continue
-            if p0 - 1 <= rec["page_start"] <= p1 + 1:
-                picked.append(j)
-                seen.add(j)
-                if len(picked) >= len(order) + 4:
-                    return picked
-    return picked
-
-
-def gate(parsed: dict, order: list[int], recs: list[dict], win: ChunkWindow):
-    """返回 (是否过闸, 是否拒答, 明细)。拒答不需要引文，但也不证明答对。"""
-    answers = parsed.get("answer") or []
-    if isinstance(answers, str):
-        answers = [{"text": answers, "citation": None}]
-    texts = [str(item.get("text", "")) for item in answers if isinstance(item, dict)]
-    citations = [c for c in (parsed.get("citations") or []) if isinstance(c, dict)]
-    issues: list[str] = []
-
-    if (not citations) and any("未提及" in text for text in texts):
-        return True, True, {"issues": [], "scores": [], "cross": 0, "missing_numbers": []}
-
-    top_ids = [recs[i]["chunk_id"] for i in order]
-    for item in answers:
-        if not isinstance(item, dict):
-            issues.append("answer 项不是对象")
-            continue
-        idx = item.get("citation")
-        if not isinstance(idx, int) or not 1 <= idx <= len(citations):
-            issues.append(f"citation 序号越界或缺失：{idx}")
-
-    scores, cross = [], 0
-    for i, cite in enumerate(citations, 1):
-        cid, quote = cite.get("chunk_id"), str(cite.get("quote") or "")
-        if cid not in top_ids:
-            issues.append(f"#{i} chunk_id 不在给定的块里：{cid}")
-            continue
-        if not quote.strip():
-            issues.append(f"#{i} quote 为空")
-            continue
-        record = win.by_id.get(cid)
-        score, _, window_score, single_score = vc.score_pair(quote, record, win, cid)
-        scores.append(score)
-        if window_score >= THRESHOLD > single_score:
-            cross = 1
-        if score < THRESHOLD:
-            issues.append(f"#{i} 引文与 {cid} 对不上（{score:.0f} 分）")
-
-    quote_text = keep_text("".join(str(c.get("quote") or "") for c in citations))
-    numbers = re.findall(r"\d+(?:\.\d+)?", keep_text("".join(texts)))
-    missing = [n for n in dict.fromkeys(numbers) if n not in quote_text]
-    if missing and citations:
-        issues.append(f"答案里有引文找不到的数字：{missing}")
-
-    return (not issues), False, {
-        "issues": issues, "scores": scores, "cross": cross, "missing_numbers": missing,
-    }
-
-
-def ask(question: str, context: str, prompt: str, feedback: str = "") -> tuple[str, dict | None]:
-    user = f"问题:{question}\n\n原文:\n{context}"
-    if feedback:
-        user += f"\n\n你上一次的输出没通过校验：{feedback}\n请改正后重新输出完整的 JSON。"
-    messages = [{"role": "system", "content": prompt}, {"role": "user", "content": user}]
-    try:
-        raw = chat(messages, response_format={"type": "json_object"})
-    except RuntimeError:
-        raw = chat(messages)  # 端点不支持 response_format 时退回纯文本
-    return raw, parse_json(raw)
 
 
 def main() -> None:
@@ -231,26 +111,15 @@ def main() -> None:
         started = time.time()
 
         order, _, _, _, subs = chain.rank_chunks(question, recs, vecs, model, index)
-        order = expand_table_blocks(question, order, recs)
-        blocks = []
-        for i in order:
-            cid = recs[i]["chunk_id"]
-            blocks.append(f"[{cid}] 第{recs[i]['page_start']}页\n{win.context_text(cid)}")
-        context = "\n\n".join(blocks)
-
-        raw, parsed = ask(question, context, prompt)
-        ok, refused, detail = (False, False, {"issues": ["JSON 解析失败"], "scores": [],
-                                              "cross": 0, "missing_numbers": []}) \
-            if parsed is None else gate(parsed, order, recs, win)
-        retried = False
-        if not ok and not refused and detail["issues"]:
-            retried = True
+        res = ac.generate(question, order, recs, win, prompt)
+        order = res.order
+        raw, parsed = res.raw, res.parsed
+        ok, refused = res.ok, res.refused
+        detail = {"issues": res.issues, "scores": res.scores, "cross": res.cross,
+                  "missing_numbers": res.missing_numbers}
+        retried = res.retried
+        if retried:
             stats["retry"] += 1
-            raw2, parsed2 = ask(question, context, prompt, "；".join(detail["issues"][:3]))
-            if parsed2 is not None:
-                ok2, refused2, detail2 = gate(parsed2, order, recs, win)
-                if ok2 or refused2:
-                    raw, parsed, ok, refused, detail = raw2, parsed2, ok2, refused2, detail2
 
         texts = [str(a.get("text", "")) for a in (parsed or {}).get("answer", [])
                  if isinstance(a, dict)] if parsed else []
