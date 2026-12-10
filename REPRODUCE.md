@@ -319,9 +319,35 @@ v1 与 v2 的差别只在“一节的边界怎么定”：v1 按目录页码，v
 
 c05 是跨页题（答案在 45、29 两页），精排把第 29 页那块挤出前五，只剩第 45 页 → 跨页判定不成立。原因是精排逐条给“候选与问题的相关性”打分，看不见“这道题要两页”这件事。docA 那边靠精排从 29/30 升到 30/30，docB 这边掉 1 题，所以**默认仍开精排，但这个代价记在案**。
 
+**这一题已于 2026-12-10 用「拆子问题」补回**（见 9.4 之后新加的一节），docB 回到 23/30 = 上限。
+
 预期：`Recall@5：30/30 = 1.000`，`single 22/22｜cross 8/8｜表格 15/15`，明细写进 `results\data\hits_v2_rerank.csv`。
 
 **精排在 `chain.py` 里已经默认开着**，所以第 10 节的端到端 demo 直接就是精排后的结果；不想用精排时，把 `chain.py` 的 `COARSE_K` 设成 `TOP_K`（即 5）就退化成“混合取前五”。
+
+**多目标问句拆子问题**（`SPLIT_SUBQ = True`，默认开）：`A 与 B 分别是多少` 这类问句按「分别/各是/各为」拆成子问题各检一遍，基线前 3 条不动、子问题轮流补 2 条。要复现四档对照（约 4 分钟一趟，docA 与 docB 各一趟）：
+
+```powershell
+& .\.venv-doctrace\Scripts\python.exe .\scripts\split_question.py          # 先看哪几题会被拆
+& .\.venv-doctrace\Scripts\python.exe .\scripts\p7_subq.py `
+    --chunks .\out\data\chunks\chunks_v2new_256.jsonl `
+    --emb    .\out\data\emb\emb_v2new.npy `
+    --tag docA_struct
+& .\.venv-doctrace\Scripts\python.exe .\scripts\p7_subq.py `
+    --chunks .\out\data\chunks\chunks_docB.jsonl `
+    --emb    .\out\data\emb\emb_docB.npy `
+    --table-qids none `
+    --tag docB
+```
+
+| 档 | docA 结构化 | docB |
+|---|---|---|
+| base（整句，现行精排） | 30/30，Top1 27/30 | 22/30，Top1 20/30 |
+| base3（基线前 3 + 子问题补 2）**← 采用** | 30/30，Top1 27/30 | **23/30**，Top1 20/30 |
+| base4（基线前 4 + 子问题补 1） | 30/30，Top1 27/30 | 23/30，Top1 20/30 |
+| rr（纯拆句，不看基线） | 30/30，**Top1 25/30** | 23/30，Top1 20/30 |
+
+差别只在 c05：docB 的 `45|29` 两页，基线前五 `45,45,45,44,49` → base3 `45,45,45,29,28`。纯拆句会把 docA 的 c03、c07 从第 1 挤到第 2，所以**合并策略必须基线优先**，不要图省事用 rr。
 
 ---
 
@@ -451,7 +477,9 @@ node .\scripts\r4-shot.mjs
 | `bm25.py` | BM25 实现：jieba 分词、自建索引、归一化 |
 | `p5_bm25.py` | 向量 + BM25 混合，支持 `--chunks` / `--emb` / `--out` / `--gold` / `--table-qids` 做变体对比 |
 | `p6_rerank.py` | 混合取 top-20 再精排取 top-5，参数同上，产出 `hits_v2_rerank.csv` |
-| `chain.py` | 端到端入口：一份 PDF 一个命令跑完整链，检索已接精排 |
+| `split_question.py` | 把「A 与 B 分别是多少」拆成子问题；拆不干净返回 None（整题退回）。`--gold` 可打印覆盖情况 |
+| `p7_subq.py` | 拆子问题四档对照实验：`base` / `base3` / `base4` / `rr` 同跑一遍，产出 `hits_<tag>_<档>.csv` |
+| `chain.py` | 端到端入口：一份 PDF 一个命令跑完整链，检索已接精排 + 多目标拆句（`SPLIT_SUBQ`） |
 | `demo.py` | 早期 demo（已被 `chain.py` 取代，留作对照） |
 | `llm_client.py` | 最小模型客户端：只发请求、收结果，`LLM_API_KEY` 从环境变量读，`LLM_API_URL` 可换端点 |
 | `chunk_window.py` | 块窗口：量相邻块的重叠长度、给「半行开头」的块补行首，供拼上下文与跨块校验共用 |

@@ -47,6 +47,7 @@ from demo import (  # noqa: E402
 )
 from chunk_text import build_chunks  # noqa: E402
 from embed_chunks import embed  # noqa: E402
+from split_question import split_question  # noqa: E402
 
 CHUNK_DIR = OUT / "data" / "chunks"
 EMB_DIR = OUT / "data" / "emb"
@@ -63,6 +64,14 @@ TABLE_STRUCT = True
 
 # 精排模型（ModelScope 的缓存结构与 HF 不同：models/<命名空间>--<模型名>/snapshots/master）
 RERANK_MODEL = Path(r"D:\models\modelscope\models\BAAI--bge-reranker-v2-m3\snapshots\master")
+
+# 多目标问句（「A 与 B 分别是多少」）是否拆成子问题检索。2026-12-10 定：开。
+# 依据：docB 22/30 → 23/30（补齐上限，c05 的 29 页从第 7 名进入前五），docA 30 题逐题不变。
+# 合并策略是「基线前 3 条不动，子问题轮流补 2 条」——纯拆句（rr）会让 docA 两题从第 1 掉到
+# 第 2，基线优先就伤不到原本答对的题。拆不开的题原样走基线，行为与不拆完全一致。
+SPLIT_SUBQ = True
+PER_SUB_TOP_K = 3   # 每个子问题取几条进合并池
+SPLIT_KEEP = 3      # 基线前几条不动
 
 # 两份已经备过料的文档，直接沿用旧产物，不重切
 KNOWN = {
@@ -333,15 +342,12 @@ def reranker():
     return _RERANKER
 
 
-def rank_chunks(question: str, recs: list[dict], vecs: np.ndarray,
-                model: SentenceTransformer, index: dict):
-    """混合检索 + 精排。返回 (前五下标, 原始向量分, 原始 BM25 分, 精排分)。
+def _rank_one(question: str, recs: list[dict], vecs: np.ndarray,
+              model: SentenceTransformer, index: dict, take: int):
+    """一条问句的完整链路：混合粗排 COARSE_K 条 → 精排 → 取前 take。
 
-    为什么要精排：向量看语义、BM25 看字面，两者都读不出「同一个名字出现在不同列」的
-    区别（例如表格里「人均预期寿命 77.3」是现状值、正文里「提高 1 岁」才是目标值）。
-    精排把问题和候选拼在一起逐条对比，能读出这层区别。docA 30 题实测：混合 29/30 → 精排 30/30，
-    平均名次 1.34 → 1.20。
-
+    返回 (下标列表, 向量原始分, BM25 原始分, 精排分表)。
+    为什么先粗排再精排：不对 top-5 直接重排——那样没有可换的余地（COARSE_K=20 留了腾挪空间）。
     原始分用来展示（余弦 0~1、BM25 0~几十）；排序用两套分各自 min-max 之后加权，
     因为量纲不同，不归一化直接加，BM25 会碾压向量。
     """
@@ -353,17 +359,75 @@ def rank_chunks(question: str, recs: list[dict], vecs: np.ndarray,
 
     pairs = [(question, recs[int(i)]["text"]) for i in coarse]
     r_scores = np.asarray(reranker().predict(pairs, batch_size=8), dtype=np.float32)
-    order = coarse[np.argsort(-r_scores)][:TOP_K]
+    order = [int(i) for i in coarse[np.argsort(-r_scores)][:take]]
     # 精排分按块下标存成字典，方便和最终候选对上号
     score_map = {int(i): float(s) for i, s in zip(coarse, r_scores)}
-    return [int(i) for i in order], v_raw, b_raw, score_map
+    return order, v_raw, b_raw, score_map
+
+
+def _merge_subq(baseline: list[int], per_sub: list[list[int]], limit: int, keep: int) -> list[int]:
+    """基线前 keep 条不动，子问题轮流补（子1第1、子2第1、子1第2…），不足用基线补齐。
+
+    轮流取是为了防止一个子问题的分高，把另一个子问题的席位全挤掉；基线优先是为了让
+    原本就答对的题不受影响。
+    """
+    picked = list(baseline[:keep])
+    seen = set(picked)
+    depth = 0
+    while len(picked) < limit and any(depth < len(items) for items in per_sub):
+        for items in per_sub:
+            if depth < len(items) and items[depth] not in seen:
+                seen.add(items[depth])
+                picked.append(items[depth])
+                if len(picked) == limit:
+                    break
+        depth += 1
+    for index in baseline:
+        if len(picked) == limit:
+            break
+        if index not in seen:
+            seen.add(index)
+            picked.append(index)
+    return picked[:limit]
+
+
+def rank_chunks(question: str, recs: list[dict], vecs: np.ndarray,
+                model: SentenceTransformer, index: dict):
+    """混合检索 + 精排（多目标问句先拆子问题）。返回 (前五下标, 向量分, BM25 分, 精排分表, 子问题)。
+
+    精排为什么要：向量看语义、BM25 看字面，两者都读不出「同一个名字出现在不同列」的
+    区别（例如表格里「人均预期寿命 77.3」是现状值、正文里「提高 1 岁」才是目标值）。
+    精排把问题和候选拼在一起逐条对比，能读出这层区别。
+
+    拆子问题为什么要：跨页题两页答案分处两张表，整句检索时一页的同页块会把另一页挤出
+    前五（docB c05：45 页占 3 席，29 页掉到第 7）。拆开后各盯一个目标，第二页才浮得上来。
+    """
+    base_order, v_raw, b_raw, r_map = _rank_one(question, recs, vecs, model, index, TOP_K)
+    subs = split_question(question) if SPLIT_SUBQ else None
+    if not subs:
+        return base_order, v_raw, b_raw, r_map, []
+
+    per_sub: list[list[int]] = []
+    for sub in subs:
+        order, _, _, sub_map = _rank_one(sub, recs, vecs, model, index, PER_SUB_TOP_K)
+        per_sub.append(order)
+        # 子问题带来的块，精排分用子问题的（基线里没有它，展示不能空着）
+        for idx, score in sub_map.items():
+            r_map.setdefault(idx, score)
+
+    merged = _merge_subq(base_order, per_sub, TOP_K, SPLIT_KEEP)
+    return merged, v_raw, b_raw, r_map, subs
 
 
 def answer_one(question: str, recs: list[dict], vecs: np.ndarray,
                model: SentenceTransformer, pdf_path: Path, kind: str,
                content, slug: str, index: dict, with_img: bool = False) -> dict:
     """五个候选，每个都定位回原文。默认不出裁切图——卡片里的字已经够看。"""
-    order, v_raw, b_raw, r_map = rank_chunks(question, recs, vecs, model, index)
+    order, v_raw, b_raw, r_map, subs = rank_chunks(question, recs, vecs, model, index)
+    if subs:
+        print(f"  ↳ 多目标问句，拆成 {len(subs)} 个子问题各检一遍：")
+        for sub in subs:
+            print(f"      · {sub}")
     pdf = pymupdf.open(pdf_path)
 
     candidates = []
@@ -415,6 +479,7 @@ def answer_one(question: str, recs: list[dict], vecs: np.ndarray,
 
     return {
         "question": question,
+        "sub_questions": subs,
         "candidates": candidates,
         "top_page": candidates[0]["page"],
         "top_chunk": candidates[0]["chunk_id"],
