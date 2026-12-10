@@ -437,7 +437,7 @@ node .\scripts\r4-shot.mjs
 # 汇总成评测表（秒级）
 & .\.venv-doctrace\Scripts\python.exe .\scripts\eval_phase2.py
 
-# 带答案卡的结果页（多一次模型调用，约 8 秒）
+# 带答案卡的结果页（命令内部约 7–9 秒；从敲命令算冷启动约 30 秒，导入和模型加载占大头）
 & .\.venv-doctrace\Scripts\python.exe .\scripts\chain.py --pdf .\docs\docA-text.pdf `
     --q "数字经济重点产业包括哪几类？" --answer
 ```
