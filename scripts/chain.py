@@ -53,6 +53,10 @@ EMB_DIR = OUT / "data" / "emb"
 
 ALPHA = 0.5      # 向量权重，BM25 取 1-ALPHA。实测 0.3–0.5 都是 80%，取 0.5 最稳
 TOP_K = 5
+COARSE_K = 20    # 精排前先粗排取这么多。不对 top-5 直接重排——那样没有可换的余地
+
+# 精排模型（ModelScope 的缓存结构与 HF 不同：models/<命名空间>--<模型名>/snapshots/master）
+RERANK_MODEL = Path(r"D:\models\modelscope\models\BAAI--bge-reranker-v2-m3\snapshots\master")
 
 # 两份已经备过料的文档，直接沿用旧产物，不重切
 KNOWN = {
@@ -306,9 +310,28 @@ def ensure_material(pdf: Path, kind: str, slug: str, max_chars: int,
     return chunk_path, emb_path
 
 
+_RERANKER = None
+
+
+def reranker():
+    """懒加载精排模型：第一次提问时才载入，载入约 1.6 秒，单题 20 候选约 0.12 秒。"""
+    global _RERANKER
+    if _RERANKER is None:
+        from sentence_transformers import CrossEncoder
+        import torch
+        _RERANKER = CrossEncoder(str(RERANK_MODEL), device="cuda", max_length=512,
+                                 automodel_args={"torch_dtype": torch.float16})
+    return _RERANKER
+
+
 def rank_chunks(question: str, recs: list[dict], vecs: np.ndarray,
                 model: SentenceTransformer, index: dict):
-    """混合检索。返回 (前五下标, 原始向量分, 原始 BM25 分)。
+    """混合检索 + 精排。返回 (前五下标, 原始向量分, 原始 BM25 分, 精排分)。
+
+    为什么要精排：向量看语义、BM25 看字面，两者都读不出「同一个名字出现在不同列」的
+    区别（例如表格里「人均预期寿命 77.3」是现状值、正文里「提高 1 岁」才是目标值）。
+    精排把问题和候选拼在一起逐条对比，能读出这层区别。docA 30 题实测：混合 29/30 → 精排 30/30，
+    平均名次 1.34 → 1.20。
 
     原始分用来展示（余弦 0~1、BM25 0~几十）；排序用两套分各自 min-max 之后加权，
     因为量纲不同，不归一化直接加，BM25 会碾压向量。
@@ -317,15 +340,21 @@ def rank_chunks(question: str, recs: list[dict], vecs: np.ndarray,
     v_raw = vecs @ qv
     b_raw = bm.scores(index, bm.tokenize(question))
     combined = ALPHA * bm.minmax(v_raw) + (1 - ALPHA) * bm.minmax(b_raw)
-    order = np.argsort(-combined)[:TOP_K]
-    return [int(i) for i in order], v_raw, b_raw
+    coarse = np.argsort(-combined)[:COARSE_K]
+
+    pairs = [(question, recs[int(i)]["text"]) for i in coarse]
+    r_scores = np.asarray(reranker().predict(pairs, batch_size=8), dtype=np.float32)
+    order = coarse[np.argsort(-r_scores)][:TOP_K]
+    # 精排分按块下标存成字典，方便和最终候选对上号
+    score_map = {int(i): float(s) for i, s in zip(coarse, r_scores)}
+    return [int(i) for i in order], v_raw, b_raw, score_map
 
 
 def answer_one(question: str, recs: list[dict], vecs: np.ndarray,
                model: SentenceTransformer, pdf_path: Path, kind: str,
                content, slug: str, index: dict, with_img: bool = False) -> dict:
     """五个候选，每个都定位回原文。默认不出裁切图——卡片里的字已经够看。"""
-    order, v_raw, b_raw = rank_chunks(question, recs, vecs, model, index)
+    order, v_raw, b_raw, r_map = rank_chunks(question, recs, vecs, model, index)
     pdf = pymupdf.open(pdf_path)
 
     candidates = []
@@ -338,6 +367,7 @@ def answer_one(question: str, recs: list[dict], vecs: np.ndarray,
             "pages": f"{c['page_start']}-{c['page_end']}",
             "sim_vector": float(v_raw[idx]),
             "sim_bm25": float(b_raw[idx]),
+            "sim_rerank": r_map.get(int(idx), 0.0),
             "page": None,
             "rects": [],
             "needle": "",
@@ -419,7 +449,8 @@ def build_free_html(item: dict, path: Path, *, kind: str, pages: int,
             f'<div class="ch"><div class="rk">{c["rank"]}</div>'
             f'<div class="meta"><b>{escape(head)}</b>　{c["chunk_id"]}　原页 {c["pages"]}'
             f'　→ 标在第 {c["page"]} 页</div>'
-            f'<div class="sc">向量 {c["sim_vector"]:.2f}　BM25 {c["sim_bm25"]:.1f}</div></div>'
+            f'<div class="sc">向量 {c["sim_vector"]:.2f}　BM25 {c["sim_bm25"]:.1f}'
+            f'　精排 {c["sim_rerank"]:.3f}</div></div>'
             f'<div class="txt">{shown}</div></div>'
         )
 
@@ -427,7 +458,7 @@ def build_free_html(item: dict, path: Path, *, kind: str, pages: int,
         HTML_HEAD.replace("</style>", EXTRA_CSS + "</style>"),
         "<h1>问一句，五个候选都指给你看</h1>",
         f'<p class="sub">{escape(pdf_name)} · {pages} 页 · {n_chunks} 块 · '
-        f'向量（0.5）+ BM25（0.5）混合检索 · {kind_word}。</p>',
+        f'向量（0.5）+ BM25（0.5）混合检索，再精排取前五 · {kind_word}。</p>',
         f'<div class="q"><div class="qt">{escape(item["question"])}</div>'
         f'<div class="qa">五个候选都给了原页和命中的那一句（黄底）。'
         f'<b>第 1 名只有八成把握，但正确答案一定在这五个里</b>——所以五个都摊开，您自己核。</div></div>',
