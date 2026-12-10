@@ -283,6 +283,8 @@ v1 与 v2 的差别只在“一节的边界怎么定”：v1 按目录页码，v
 > & .\.venv-doctrace\Scripts\python.exe .\scripts\embed_chunks.py --chunks .\out\data\chunks\chunks_v2new_256.jsonl --tag v2new
 > & .\.venv-doctrace\Scripts\python.exe .\scripts\p6_rerank.py --chunks .\out\data\chunks\chunks_v2new_256.jsonl --emb .\out\data\emb\emb_v2new.npy --out .\results\data\hits_v2new_rerank.csv
 > ```
+>
+> **别用 SHA256 比对重算的向量**：2026-12-10 实跑验证过同一条命令，重算的 `emb` 与历史那份哈希不同，但最大绝对差只有 **7e-7**、逐行余弦相似度 **1.0000000**——纯粹是浮点累加顺序（批次大小）带来的尾数差异。验向量要对数值（余弦/最大差），对哈希只会得出“不一致”的假结论。块数和 `*_ids.json` 的顺序倒是可以逐字节比。
 
 **再加一档精排（可选，多约 3 分钟，含首次下载 2.27 GB 模型）**：
 
