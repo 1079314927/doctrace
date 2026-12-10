@@ -331,15 +331,16 @@ c05 是跨页题（答案在 45、29 两页），精排把第 29 页那块挤出
 
 ```powershell
 # 现行检索档（表格结构化 405 块 + 精排）：要配结构化那份 hits
+# cite.py 会自动给「半行开头」的块补上行首（表行被重叠区切开时），verify 会认跨块引用
 & .\.venv-doctrace\Scripts\python.exe .\scripts\cite.py `
     --chunks .\out\data\chunks\chunks_v2new_256.jsonl `
     --hits   .\results\data\hits_v2new_rerank.csv `
-    --out    .\out\checks\cite_raw_struct.jsonl
+    --out    .\out\checks\cite_raw_struct_prefix.jsonl
 & .\.venv-doctrace\Scripts\python.exe .\scripts\verify_cite.py `
-    --raw    .\out\checks\cite_raw_struct.jsonl `
+    --raw    .\out\checks\cite_raw_struct_prefix.jsonl `
     --chunks .\out\data\chunks\chunks_v2new_256.jsonl `
-    --out    .\results\cite_struct.csv `
-    --stats  .\results\data\cite-struct-stats.txt
+    --out    .\results\cite_struct_prefix.csv `
+    --stats  .\results\data\cite-struct-prefix-stats.txt
 
 # 平铺切块（历史基线，12-08 的 20/20）：不带参数即可
 & .\.venv-doctrace\Scripts\python.exe .\scripts\cite.py
@@ -350,20 +351,25 @@ c05 是跨页题（答案在 45、29 两页），精排把第 29 页那块挤出
 
 **`--chunks` 和 `--hits` 必须出自同一次切块**。原因不显然：`chunk_id` 只是顺序编号（c0001、c0002…），不是内容指纹——平铺切 398 块、结构化切 405 块，编号都从 c0001 排起，所以拿平铺的 hits 去配结构化块，每个 id 都「存在」，却能取到完全不相干的段落，模型只会回一句「未提及」，而脚本不会报错。2026-12-10 就踩过这个坑，成绩是 9/20。现在 `cite.py` 会用页码做交叉校验，错配直接拒跑（真要跨套跑加 `--skip-align-check`）。
 
-预期数字（两档都列出来，别混着比）：
+预期数字（三档都列出来，别混着比）：
 
-| 项目 | 平铺 398 块（历史基线） | 结构化 405 块 + 精排（现行默认） |
-|---|---|---|
-| JSON 解析成功率 | 20/20 | 20/20 |
-| citation 总条数 | 34 | 28 |
-| 逐字匹配率 | 20/20 = 1.000 | **19/20 = 0.950** |
-| 严格子串命中 | 34/34 | — |
-| 编造 chunk_id / 序号越界 | 0 / 0 | 0 / 0 |
-| `〔n〕` 被当数值 | 1 次（c08「提高到〔1〕岁」） | **0 次**（c08「五年累计提高1岁」） |
+| 项目 | 平铺 398 块（历史基线） | 结构化 405 块 + 精排（不开补丁） | 结构化 + 精排 + **行首补丁**（现行默认） |
+|---|---|---|---|
+| JSON 解析成功率 | 20/20 | 20/20 | 20/20 |
+| citation 总条数 | 34 | 28 | 28 |
+| 逐字匹配率 | 20/20 = 1.000 | 19/20 = 0.950 | **20/20 = 1.000** |
+| 严格子串命中 | 34/34 | — | — |
+| 编造 chunk_id / 序号越界 | 0 / 0 | 0 / 0 | 0 / 0 |
+| `〔n〕` 被当数值 | 1 次（c08「提高到〔1〕岁」） | **0 次** | **0 次**（c08「五年累计提高1岁」） |
+| 跨块引用 | 0 条 | 1 条（c08 #2，62.5 分判不过） | **1 条（c08 #2，100 分，标 `cross_chunk=1`）** |
+
+**行首补丁是什么**：切块时相邻两块留了约 50 字重叠，而表格行之间没有换行（渲染时被压平），重叠窗口经常从一行**中间**开始，下一块开头就只剩 `2.9｜2025年=3.2`，指标名留在上一块。`scripts\chunk_window.py` 用「上一块后缀 == 本块前缀」量出重叠长度，回到上一块取该行的行首（`10.每千人口…（人）｜2020年=`），拼回去再给模型；校验时也把这段行首算进比对窗口，并把这类引用标成 `cross_chunk=1`，不冒充单块原文。
+
+**影响面很小但有价值**：405 块里只有 **c0031 一个块**需要补；另外 12 个「看着像半行开头」的块是「专栏」小标题的渲染特征，不是断行，脚本不会补（有 `｜` 与汉字判断兜底）。补丁只在内存里拼，不改块文件、不改向量，所以检索指标一分不动。
 
 **这一步的结论有前提**：上下文给的是 R3 的 top-5，正确块已经在里面，模型等于做复制粘贴。它证明"料对时会老实抄"，不证明"料不对时不会编"。要测后者得故意给错块。
 
-剩下的已知瑕疵写在 `results\r2-citation.md` 与 `ACCEPTANCE.md`：s12 拆出 5 字短引用（判定满分但撑不起句级高亮）；结构化档新增 c08 第二条引用 62.5 分，原因是 256 字窗口把表格一行从中间切断、模型跨块拼句只引了其中一块。判定若要加"quote ≥8 字"门槛，平铺档重算后是 19/20 = 0.950。
+剩下的已知瑕疵写在 `results\r2-citation.md` 与 `ACCEPTANCE.md`：s12 拆出 5 字短引用（判定满分但撑不起句级高亮）；表行被重叠区切开这一条**已用行首补丁 + 跨块标记收口**（2026-12-10），但只解决「同一页表行」——真要彻底干净，还得改切块边界（留到有第二类表格文档时做）。判定若要加"quote ≥8 字"门槛，平铺档重算后是 19/20 = 0.950。
 
 ---
 
@@ -417,7 +423,8 @@ node .\scripts\r4-shot.mjs
 | docB + BM25 + 精排 | 0.733（22/30，跨页题 c05 掉出前五） | `hits_docB_rerank.csv` |
 | R2 JSON 解析率 | 20/20 | `cite_raw.jsonl` 的 `parse_ok` |
 | R2 逐字匹配（平铺基线） | 20/20 = 1.000 | `cite-stats.txt` |
-| R2 逐字匹配（结构化 + 精排，现行档） | 19/20 = 0.950，`〔n〕` 误读 0 次 | `cite-struct-stats.txt` |
+| R2 逐字匹配（结构化 + 精排，不开补丁） | 19/20 = 0.950，1 条跨块引用判不过 | `cite-struct-stats.txt` |
+| R2 逐字匹配（结构化 + 精排 + 行首补丁，现行档） | 20/20 = 1.000，跨块 1 条已标 `cross_chunk=1` | `cite-struct-prefix-stats.txt` |
 | R4 高亮 | 5/5 全对，重心偏移 ≤2.3% | `r4-highlight.png` + 状态行 |
 
 数字对得上，说明环境、数据、脚本三者一致。对不上，先查 Python 包版本（`pip check`），再查模型是不是下成了 onnx 那套。
@@ -447,9 +454,10 @@ node .\scripts\r4-shot.mjs
 | `chain.py` | 端到端入口：一份 PDF 一个命令跑完整链，检索已接精排 |
 | `demo.py` | 早期 demo（已被 `chain.py` 取代，留作对照） |
 | `llm_client.py` | 最小模型客户端：只发请求、收结果，`LLM_API_KEY` 从环境变量读，`LLM_API_URL` 可换端点 |
+| `chunk_window.py` | 块窗口：量相邻块的重叠长度、给「半行开头」的块补行首，供拼上下文与跨块校验共用 |
 | `prompt.txt` | R2 的 prompt：JSON 结构 + 三条硬约束 + 虚构示例 |
 | `cite.py` | R2 调用：取 top-5 拼上下文、调 DeepSeek 要 JSON、落盘；支持 `--chunks` / `--hits` / `--out`，并做页码交叉校验防块错配 |
-| `verify_cite.py` | R2 校验：归一化 + `rapidfuzz`，输出 `cite.csv` 与 `cite-stats.txt`；参数 `--raw` / `--chunks` / `--out` / `--stats` |
+| `verify_cite.py` | R2 校验：归一化 + `rapidfuzz`，输出 `cite.csv` 与 `cite-stats.txt`；参数 `--raw` / `--chunks` / `--out` / `--stats`，并标出 `cross_chunk` |
 | `r4.html` | R4 最小页面：pdf.js 渲染 + bbox 画框 + 墨迹量化 |
 | `r4-shot.mjs` | R4 截图：puppeteer-core 驱动本机 Edge，等 `window.__done` 后截 |
 
@@ -471,6 +479,7 @@ node .\scripts\r4-shot.mjs
 | R2 报 `LLM_API_KEY 未设置` | 用的是旧终端，环境变量是后设的 | 重开终端，或先 `$env:LLM_API_KEY=[Environment]::GetEnvironmentVariable('LLM_API_KEY','User')` |
 | R2 引用满分但答案错 | 表格脚注 `〔n〕` 被当数值（c08） | **已解（2026-12-10）**：开表格结构化切块后 `〔n〕` 不再出现在答案里；旧路可照旧用 prompt 声明注号不是数值 |
 | 换了切块就大面积「未提及」 | `chunk_id` 只是顺序号，不是内容指纹；hits 与 chunks 跨套用，块全错位 | `cite.py` 已加页码交叉校验，错配直接拒跑；换切块就重算 hits |
+| 表行跨块 | 切块留了约 50 字重叠，表格行没有换行，重叠区常从一行中间开始；下一块开头只剩 `2.9｜2025年=3.2` | **已收口（2026-12-10）**：`chunk_window.py` 补行首、`verify_cite.py` 认跨块并标 `cross_chunk=1`。彻底干净仍需改切块边界 |
 | `--chunks` 传了但 `docA` 还是老块 | `chain.py` 的 `KNOWN["docA"]` 命中缓存，参数被绕过 | 缓存名带 `_struct` 后缀区分，别只改切块参数 |
 | 重算向量哈希对不上 | 浮点累加顺序（批次）导致尾数差 | 比余弦/最大差，别比 SHA256；`*_ids.json` 可以逐字节比 |
 | 浏览器打开页面一片空白 | `file://` 打开，pdf.js 取 PDF 被 CORS 拦 | 必须起 `http.server` |

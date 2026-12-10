@@ -12,6 +12,7 @@ import json
 import time
 from pathlib import Path
 
+from chunk_window import ChunkWindow
 from llm_client import chat
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -20,18 +21,6 @@ HITS = ROOT / "results" / "data" / "hits_v2_bm25.csv"
 QA = ROOT / "gold" / "qa.csv"
 PROMPT = ROOT / "scripts" / "prompt.txt"
 OUT = ROOT / "out" / "checks" / "cite_raw.jsonl"
-
-
-def load_chunks(path: Path):
-    index = {}
-    with path.open(encoding="utf-8") as fh:
-        for line in fh:
-            line = line.strip()
-            if not line:
-                continue
-            obj = json.loads(line)
-            index[obj["chunk_id"]] = obj
-    return index
 
 
 def load_hits(path: Path):
@@ -73,14 +62,16 @@ def check_alignment(hits, chunks):
     return bad
 
 
-def build_context(ids, chunks):
+def build_context(ids, win):
+    """把五块拼成上下文。半行开头的块，先把行首补上——不补，模型只看得到
+    `2.9｜2025年=3.2`，不知道这两个数是谁的。"""
     parts = []
     for cid in ids:
-        chunk = chunks.get(cid)
+        chunk = win.by_id.get(cid)
         if chunk is None:
             print(f"  [warn] {cid} 不在切块文件里，跳过")
             continue
-        parts.append(f"[{cid}] {chunk['text']}")
+        parts.append(f"[{cid}] {win.context_text(cid)}")
     return "\n\n".join(parts)
 
 
@@ -105,7 +96,8 @@ def main():
                     help="跳过页码交叉校验（仅在明知要跨套跑的时候用）")
     args = ap.parse_args()
 
-    chunks = load_chunks(args.chunks)
+    win = ChunkWindow(args.chunks)
+    chunks = win.by_id
     hits = load_hits(args.hits)
     questions = load_questions(QA)
     system_prompt = PROMPT.read_text(encoding="utf-8")
@@ -135,7 +127,7 @@ def main():
             row = next(r for r in hits if r["qid"] == qid)
             ids = row["top5_ids"].split("|")
             question = questions[qid]["question"]
-            context = build_context(ids, chunks)
+            context = build_context(ids, win)
 
             messages = [
                 {"role": "system", "content": system_prompt},
@@ -146,6 +138,9 @@ def main():
             ]
 
             record = {"qid": qid, "question": question, "chunk_ids": ids}
+            prefixes = {cid: win.row_prefix(cid) for cid in ids if win.row_prefix(cid)}
+            if prefixes:
+                record["prefix_applied"] = prefixes   # 留痕：这块补过行首，核对时别当成原文
             try:
                 answer_text = chat(
                     messages,

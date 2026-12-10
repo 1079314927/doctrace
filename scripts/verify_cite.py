@@ -17,6 +17,8 @@ from pathlib import Path
 
 from rapidfuzz import fuzz
 
+from chunk_window import ChunkWindow
+
 ROOT = Path(__file__).resolve().parents[1]
 RAW = ROOT / "out" / "checks" / "cite_raw.jsonl"
 CHUNKS = ROOT / "out" / "data" / "chunks" / "chunks_v2_256.jsonl"
@@ -37,17 +39,6 @@ def normalize(text):
     return "".join(kept)
 
 
-def load_chunks(path: Path):
-    index = {}
-    with path.open(encoding="utf-8") as fh:
-        for line in fh:
-            line = line.strip()
-            if line:
-                obj = json.loads(line)
-                index[obj["chunk_id"]] = obj
-    return index
-
-
 def load_raw(path: Path):
     records = []
     with path.open(encoding="utf-8") as fh:
@@ -58,16 +49,25 @@ def load_raw(path: Path):
     return records
 
 
-def score_pair(quote, chunk):
-    """返回（归一化分，原始分），两个分数都取 text 与 raw_text 里较高的那个。"""
+def score_pair(quote, chunk, win, cid):
+    """返回（计分分，原始分，窗口分，单块分）。
+
+    计分分取三处里的最高值：块正文、块 raw_text、以及「行首补丁 + 块正文」的窗口。
+    第三个是为了认「跨重叠区」的引用——表行被切块重叠切开时，一句完整的话会落在
+    两块的交界上，单看这一块永远对不上，但把补丁接回去就是原文。
+    """
     q_norm = normalize(quote)
     if not q_norm:
-        return 0.0, 0.0
+        return 0.0, 0.0, 0.0, 0.0
     text_norm = normalize(chunk["text"])
     raw_norm = normalize(chunk["raw_text"])
-    norm_score = max(fuzz.partial_ratio(q_norm, text_norm), fuzz.partial_ratio(q_norm, raw_norm))
+    single = max(fuzz.partial_ratio(q_norm, text_norm), fuzz.partial_ratio(q_norm, raw_norm))
+
+    frag = win.row_prefix(cid)
+    window = fuzz.partial_ratio(q_norm, normalize(frag + win.body(chunk["text"]))) if frag else single
+
     raw_score = max(fuzz.partial_ratio(quote, chunk["text"]), fuzz.partial_ratio(quote, chunk["raw_text"]))
-    return float(norm_score), float(raw_score)
+    return float(max(single, window)), float(raw_score), float(window), float(single)
 
 
 def main():
@@ -79,7 +79,8 @@ def main():
     ap.add_argument("--stats", type=Path, default=STATS, help="统计文本输出路径")
     args = ap.parse_args()
 
-    chunks = load_chunks(args.chunks)
+    win = ChunkWindow(args.chunks)
+    chunks = win.by_id
     records = load_raw(args.raw)
     rows = []
     per_q = []
@@ -107,12 +108,16 @@ def main():
             cid = cite.get("chunk_id")
             quote = cite.get("quote") or ""
             chunk = chunks.get(cid)
+            cross = 0
             if chunk is None:
                 norm_s = raw_s = 0.0
                 exists = 0
             else:
-                norm_s, raw_s = score_pair(quote, chunk)
+                norm_s, raw_s, window_s, single_s = score_pair(quote, chunk, win, cid)
                 exists = 1
+                # 跨块：单看这一块过不了线，接上上一块的行首才过线
+                if window_s >= THRESHOLD > single_s:
+                    cross = 1
             scores.append(norm_s)
             rows.append({
                 "qid": qid,
@@ -121,6 +126,7 @@ def main():
                 "chunk_exists": exists,
                 "score_norm": round(norm_s, 1),
                 "score_raw": round(raw_s, 1),
+                "cross_chunk": cross,
                 "quote_head": quote[:30],
             })
 
@@ -138,7 +144,7 @@ def main():
     with args.out.open("w", encoding="utf-8-sig", newline="") as fh:
         writer = csv.DictWriter(fh, fieldnames=[
             "qid", "citation_idx", "chunk_id", "chunk_exists",
-            "score_norm", "score_raw", "quote_head",
+            "score_norm", "score_raw", "cross_chunk", "quote_head",
         ])
         writer.writeheader()
         writer.writerows(rows)
@@ -174,6 +180,10 @@ def main():
     lines.append("")
     lines.append(f"归一化救回（原始 <90，归一化 ≥90）：{rescued} 条")
     lines.append(f"归一化拉低（原始 ≥90，归一化 <90）：{hurt} 条")
+    cross_rows = [r for r in rows if r.get("cross_chunk") == 1]
+    lines.append(f"跨块引用（单块过不了线、接上行首才过线）：{len(cross_rows)} 条")
+    for r in cross_rows:
+        lines.append(f"  {r['qid']} #{r['citation_idx']} {r['chunk_id']}  {r['quote_head']}")
     lines.append("")
     lines.append("逐题明细：")
     for q in per_q:
