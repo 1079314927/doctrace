@@ -2,7 +2,7 @@
 import puppeteer from 'puppeteer-core';
 
 const EDGE = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
-const URL = 'file:///D:/Code/doctrace-spike/out/figs/terms.html';
+const URL = 'file:///D:/Code/doctrace-spike/out/figs/terms-40.html';
 const OUT = 'D:/Code/doctrace-spike/out/figs/terms.png';
 const W = 1760;
 

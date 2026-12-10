@@ -269,9 +269,23 @@ v1 与 v2 的差别只在“一节的边界怎么定”：v1 按目录页码，v
 | 配置 | Recall@5 | single | cross | 表格页 |
 |---|---:|---:|---:|---:|
 | 256 纯向量 | 27/30 = 0.900 | 21/22 | 6/8 | 13/15 |
-| **256 + BM25（0.5 : 0.5）** | **29/30 = 0.967** | **22/22** | 7/8 | 14/15 |
+| 256 + BM25（0.5 : 0.5） | 29/30 = 0.967 | 22/22 | 7/8 | 14/15 |
+| **256 + BM25 + 精排** | **30/30 = 1.000** | **22/22** | **8/8** | **15/15** |
 
-最终配置就是最后一行。**Recall@5 通过线 0.85，实测 0.967。**
+**Recall@5 通过线 0.85，实测 0.967（不加精排）/ 1.000（加精排）。**
+
+**再加一档精排（可选，多约 3 分钟，含首次下载 2.27 GB 模型）**：
+
+```powershell
+# 只需下载一次；模型落在 D:\models\modelscope\models\BAAI--bge-reranker-v2-m3\snapshots\master
+& .\.venv-doctrace\Scripts\python.exe -c "from modelscope import snapshot_download; snapshot_download('BAAI/bge-reranker-v2-m3')"
+
+& .\.venv-doctrace\Scripts\python.exe .\scripts\p6_rerank.py
+```
+
+预期：`Recall@5：30/30 = 1.000`，`single 22/22｜cross 8/8｜表格 15/15`，明细写进 `results\data\hits_v2_rerank.csv`。
+
+**精排在 `chain.py` 里已经默认开着**，所以第 10 节的端到端 demo 直接就是精排后的结果；不想用精排时，把 `chain.py` 的 `COARSE_K` 设成 `TOP_K`（即 5）就退化成“混合取前五”。
 
 ---
 
@@ -345,7 +359,8 @@ node .\scripts\r4-shot.mjs
 | v1 召回 | 0.800 | `hits_v1.csv` |
 | v2 512 召回 | 0.833 | `hits_v2_512.csv` |
 | v2 256 召回 | 0.900 | `hits_v2_256.csv` |
-| 256 + BM25 | **0.967** | `hits_v2_bm25.csv` |
+| 256 + BM25 | 0.967 | `hits_v2_bm25.csv` |
+| **256 + BM25 + 精排** | **1.000（30/30）** | `hits_v2_rerank.csv` |
 | R2 JSON 解析率 | 20/20 | `cite_raw.jsonl` 的 `parse_ok` |
 | R2 逐字匹配 | 20/20 = 1.000 | `cite-stats.txt` |
 | R4 高亮 | 5/5 全对，重心偏移 ≤2.3% | `r4-highlight.png` + 状态行 |
@@ -363,18 +378,26 @@ node .\scripts\r4-shot.mjs
 | `make_gold.py` | 生成 35 条标准问答 |
 | `bbox_stats.py` | 统计 `para_blocks` 的块/行/span bbox 覆盖率 |
 | `r1_text_check.py` | 对照 docA 文字层算准确率、列空表格页 |
-| `chunk_v1_pagecut.py` | 切块 v1：按目录页码定边界 |
-| `chunk_v2_titlepos.py` | 切块 v2：按标题实际位置定边界，支持 `--max-chars` |
+| `chunk_core.py` | 切块核心：页索引、标题定位、长短块合并（v1/v2 已并入这里） |
+| `chunk_text.py` | 文字版切块入口，`--max-chars`、`--table-struct`（表格按列名铺开，默认关） |
+| `chunk_content.py` | 扫描件切块入口：读 MinerU 的 `content_list.json`，按版面块切 |
 | `fetch_bge_m3.py` | 从 ModelScope 下 bge-m3 到 `D:\models\bge-m3` |
+| `embed_chunks.py` | 批量编码块，产物 `emb_*.npy` + `emb_*_ids.json` |
 | `p2_speed.py` | 20 块测编码速度 |
-| `p3_embed_retrieve.py` | 编码 + 检索 + 输出 hits，支持 `--chunks tag=路径` |
+| `p3_embed_retrieve.py` | 纯向量检索 + 输出 hits，支持 `--chunks tag=路径` |
 | `rejudge_hits.py` | 修正版命中判定（按页为主，hint 只做辅助） |
-| `p5_bm25.py` | 256 基线加 BM25 混合 |
+| `bm25.py` | BM25 实现：jieba 分词、自建索引、归一化 |
+| `p5_bm25.py` | 向量 + BM25 混合，支持 `--chunks` / `--emb` / `--out` 做变体对比 |
+| `p6_rerank.py` | 混合取 top-20 再精排取 top-5，产出 `hits_v2_rerank.csv` |
+| `chain.py` | 端到端入口：一份 PDF 一个命令跑完整链，检索已接精排 |
+| `demo.py` | 早期 demo（已被 `chain.py` 取代，留作对照） |
 | `prompt.txt` | R2 的 prompt：JSON 结构 + 三条硬约束 + 虚构示例 |
 | `cite.py` | R2 调用：取 top-5 拼上下文、调 DeepSeek 要 JSON、落盘 `cite_raw.jsonl` |
 | `verify_cite.py` | R2 校验：归一化 + `rapidfuzz`，输出 `cite.csv` 与 `cite-stats.txt` |
 | `r4.html` | R4 最小页面：pdf.js 渲染 + bbox 画框 + 墨迹量化 |
 | `r4-shot.mjs` | R4 截图：puppeteer-core 驱动本机 Edge，等 `window.__done` 后截 |
+
+> 目录里还有一批 `r1-*-shot.mjs` / `shot-terms.mjs`，是画说明图时用的截图脚本，不属于复现链路。`chunk_v1_pagecut.py`、`chunk_v2_titlepos.py` 已在 2026-12-09 并入 `chunk_core.py` 后删除，本表不再列它们。
 
 ---
 
