@@ -9,6 +9,10 @@ r"""P2-5 第二档：向量分 + BM25 关键词分混合。
 用法：
     cd D:\Code\doctrace-spike
     & .\.venv-doctrace\Scripts\python.exe .\scripts\p5_bm25.py
+    # 换一套块做变体对比（不覆盖正式产物）：
+    & .\.venv-doctrace\Scripts\python.exe .\scripts\p5_bm25.py ^
+        --chunks .\out\data\chunks\_new_docA_256.jsonl --emb .\out\data\emb\emb_v2new.npy ^
+        --out .\results\data\hits_v2new_bm25.csv
 """
 
 from __future__ import annotations
@@ -25,8 +29,8 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "out"
 RESULTS = ROOT / "results" / "data"
-CHUNKS = OUT / "data" / "chunks" / "chunks_v2_256.jsonl"
-EMB = OUT / "data" / "emb" / "emb_v2_256.npy"
+DEFAULT_CHUNKS = OUT / "data" / "chunks" / "chunks_v2_256.jsonl"
+DEFAULT_EMB = OUT / "data" / "emb" / "emb_v2_256.npy"
 GOLD = ROOT / "gold" / "qa.csv"
 TOP_K = 5
 K1 = 1.5
@@ -104,8 +108,27 @@ def judge(row: dict, records: list[dict], order: np.ndarray) -> tuple[int, int, 
 
 
 def main() -> None:
-    records = [json.loads(line) for line in CHUNKS.open(encoding="utf-8")]
-    vectors = np.load(EMB)
+    import argparse
+
+    ap = argparse.ArgumentParser(description="向量 + BM25 混合检索，算 Recall@5")
+    ap.add_argument("--chunks", type=Path, default=DEFAULT_CHUNKS, help="块文件（jsonl）")
+    ap.add_argument("--emb", type=Path, default=DEFAULT_EMB, help="块向量（npy，行序须与块文件一致）")
+    ap.add_argument("--out", type=Path, default=RESULTS / "hits_v2_bm25.csv", help="命中明细输出路径")
+    args = ap.parse_args()
+
+    records = [json.loads(line) for line in args.chunks.open(encoding="utf-8")]
+    vectors = np.load(args.emb)
+
+    # 向量是按行对齐块的，行数对不上就是对错了文件，直接报错比跑出一堆假数字好
+    if len(records) != len(vectors):
+        raise SystemExit(f"块 {len(records)} 条，向量 {len(vectors)} 行，对不上——请确认 --emb 与 --chunks 是同一批")
+    # 若有配套 ids 文件，顺手校验顺序，防止同名不同长度的向量被错配
+    ids_path = args.emb.with_name(args.emb.stem + "_ids.json")
+    if ids_path.exists():
+        ids = json.loads(ids_path.read_text(encoding="utf-8"))
+        if ids != [record["chunk_id"] for record in records]:
+            raise SystemExit(f"向量顺序与块文件不一致（{ids_path.name}）")
+
     print(f"块 {len(records)}，向量 {vectors.shape}", flush=True)
 
     docs = [tokenize(record["text"]) for record in records]
@@ -143,13 +166,13 @@ def main() -> None:
             "top5_pages": "|".join(f"{records[int(i)]['page_start']}-{records[int(i)]['page_end']}" for i in order),
         })
 
-    path = RESULTS / "hits_v2_bm25.csv"
+    path = args.out
     with path.open("w", encoding="utf-8-sig", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=list(out_rows[0].keys()))
         writer.writeheader()
         writer.writerows(out_rows)
 
-    print(f"\n=== v2_256 + BM25（{ALPHA:.1f} : {1 - ALPHA:.1f}）===", flush=True)
+    print(f"\n=== {args.chunks.name} + BM25（{ALPHA:.1f} : {1 - ALPHA:.1f}）===", flush=True)
     print(f"Recall@5：{stats['total'][0]}/{stats['total'][1]} = {stats['total'][0] / stats['total'][1]:.3f}", flush=True)
     print(f"  single {stats['single'][0]}/{stats['single'][1]}｜cross {stats['cross'][0]}/{stats['cross'][1]}"
           f"｜表格 {stats['table'][0]}/{stats['table'][1]}", flush=True)
