@@ -1,0 +1,188 @@
+"""R2 第二步：把模型给的 quote 拿回原文比对，算匹配分。
+
+判定规则照 1.12：
+  - 单条 citation 的归一化匹配分 ≥ 90 → 这条算「逐字匹配成功」
+  - 一道题的所有 citation 都成功，这道题才算过
+  - 逐字匹配率 = 过的题数 / 20
+
+归一化做三件事：NFKC（全半角统一）、去空白、去标点类别字符。
+另外同时算一个「不归一化」的分数作对照，用来看归一化救回了多少条。
+"""
+import csv
+import json
+import re
+import unicodedata
+from pathlib import Path
+
+from rapidfuzz import fuzz
+
+ROOT = Path(__file__).resolve().parents[1]
+RAW = ROOT / "out" / "checks" / "cite_raw.jsonl"
+CHUNKS = ROOT / "out" / "data" / "chunks" / "chunks_v2_256.jsonl"
+OUT = ROOT / "results" / "cite.csv"
+STATS = ROOT / "results" / "data" / "cite-stats.txt"
+
+THRESHOLD = 90
+
+
+def normalize(text):
+    """NFKC 统一全半角，再丢掉空白、标点、控制字符，只留字母数字汉字。"""
+    text = unicodedata.normalize("NFKC", text)
+    kept = []
+    for ch in text:
+        if unicodedata.category(ch)[0] in ("P", "Z", "C"):
+            continue
+        kept.append(ch)
+    return "".join(kept)
+
+
+def load_chunks():
+    index = {}
+    with CHUNKS.open(encoding="utf-8") as fh:
+        for line in fh:
+            line = line.strip()
+            if line:
+                obj = json.loads(line)
+                index[obj["chunk_id"]] = obj
+    return index
+
+
+def load_raw():
+    records = []
+    with RAW.open(encoding="utf-8") as fh:
+        for line in fh:
+            line = line.strip()
+            if line:
+                records.append(json.loads(line))
+    return records
+
+
+def score_pair(quote, chunk):
+    """返回（归一化分，原始分），两个分数都取 text 与 raw_text 里较高的那个。"""
+    q_norm = normalize(quote)
+    if not q_norm:
+        return 0.0, 0.0
+    text_norm = normalize(chunk["text"])
+    raw_norm = normalize(chunk["raw_text"])
+    norm_score = max(fuzz.partial_ratio(q_norm, text_norm), fuzz.partial_ratio(q_norm, raw_norm))
+    raw_score = max(fuzz.partial_ratio(quote, chunk["text"]), fuzz.partial_ratio(quote, chunk["raw_text"]))
+    return float(norm_score), float(raw_score)
+
+
+def main():
+    chunks = load_chunks()
+    records = load_raw()
+    rows = []
+    per_q = []
+
+    for rec in records:
+        qid = rec["qid"]
+        parsed = rec.get("parsed") or {}
+        citations = parsed.get("citations") or []
+        answers = parsed.get("answer") or []
+
+        if not rec.get("parse_ok") or not citations:
+            per_q.append({"qid": qid, "n_cite": 0, "passed": 0, "reason": "解析失败或无 citation"})
+            continue
+
+        # 检查 answer 里的 citation 序号有没有越界（编造序号型）
+        idx_oob = sum(
+            1 for a in answers
+            if isinstance(a.get("citation"), int) and not (1 <= a["citation"] <= len(citations))
+        )
+        # 检查 chunk_id 是不是编的（不在给出的 top-5 里）
+        fake_ids = [c.get("chunk_id") for c in citations if c.get("chunk_id") not in rec["chunk_ids"]]
+
+        scores = []
+        for i, cite in enumerate(citations, 1):
+            cid = cite.get("chunk_id")
+            quote = cite.get("quote") or ""
+            chunk = chunks.get(cid)
+            if chunk is None:
+                norm_s = raw_s = 0.0
+                exists = 0
+            else:
+                norm_s, raw_s = score_pair(quote, chunk)
+                exists = 1
+            scores.append(norm_s)
+            rows.append({
+                "qid": qid,
+                "citation_idx": i,
+                "chunk_id": cid,
+                "chunk_exists": exists,
+                "score_norm": round(norm_s, 1),
+                "score_raw": round(raw_s, 1),
+                "quote_head": quote[:30],
+            })
+
+        passed = 1 if all(s >= THRESHOLD for s in scores) else 0
+        per_q.append({
+            "qid": qid,
+            "n_cite": len(citations),
+            "passed": passed,
+            "min_score": round(min(scores), 1),
+            "idx_out_of_range": idx_oob,
+            "fake_chunk_ids": fake_ids,
+        })
+
+    with OUT.open("w", encoding="utf-8-sig", newline="") as fh:
+        writer = csv.DictWriter(fh, fieldnames=[
+            "qid", "citation_idx", "chunk_id", "chunk_exists",
+            "score_norm", "score_raw", "quote_head",
+        ])
+        writer.writeheader()
+        writer.writerows(rows)
+
+    # ---- 统计 ----
+    all_scores = [r["score_norm"] for r in rows]
+    buckets = {"90-100": 0, "70-89": 0, "below70": 0}
+    for s in all_scores:
+        if s >= 90:
+            buckets["90-100"] += 1
+        elif s >= 70:
+            buckets["70-89"] += 1
+        else:
+            buckets["below70"] += 1
+
+    passed_q = sum(1 for q in per_q if q["passed"] == 1)
+    rate = passed_q / len(records) if records else 0
+
+    # 归一化救回：原始分 < 90 但归一化后 ≥ 90
+    rescued = sum(1 for r in rows if r["score_raw"] < 90 <= r["score_norm"])
+    # 归一化拉低：原始 ≥90 但归一化 <90（理论上少见）
+    hurt = sum(1 for r in rows if r["score_norm"] < 90 <= r["score_raw"])
+
+    lines = []
+    lines.append(f"题目数：{len(records)}")
+    lines.append(f"citation 总数：{len(rows)}")
+    lines.append(f"逐字匹配率（题级）：{passed_q}/{len(records)} = {rate:.3f}")
+    lines.append(f"通过线：≥{THRESHOLD} 分；本题线 0.80")
+    lines.append("")
+    lines.append("单条 citation 匹配分分布：")
+    for k, v in buckets.items():
+        lines.append(f"  {k}: {v}")
+    lines.append("")
+    lines.append(f"归一化救回（原始 <90，归一化 ≥90）：{rescued} 条")
+    lines.append(f"归一化拉低（原始 ≥90，归一化 <90）：{hurt} 条")
+    lines.append("")
+    lines.append("逐题明细：")
+    for q in per_q:
+        if q["passed"] == 1:
+            lines.append(f"  {q['qid']}  PASS  cite={q['n_cite']}  min={q['min_score']}")
+        else:
+            note = q.get("reason", "")
+            extra = ""
+            if q.get("idx_out_of_range"):
+                extra += f" 序号越界={q['idx_out_of_range']}"
+            if q.get("fake_chunk_ids"):
+                extra += f" 编造chunk_id={q['fake_chunk_ids']}"
+            lines.append(f"  {q['qid']}  FAIL  cite={q['n_cite']}  min={q.get('min_score')}{note}{extra}")
+
+    text = "\n".join(lines)
+    STATS.write_text(text, encoding="utf-8")
+    print(text)
+    print(f"\n明细：{OUT}")
+
+
+if __name__ == "__main__":
+    main()

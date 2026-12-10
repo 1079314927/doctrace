@@ -1,0 +1,24 @@
+[1/4] docC-scan.pdf → 扫描件（页均字 0.0，页均图 1.0），54 页
+[2/4] 备料
+  扫描件要走 MinerU 解析（经验值 17 秒/页，60 页约 17 分钟），先跑起来…
+  解析完成，5324 秒 → docC-scan_content_list.json
+  切块：docC-scan_content_list.json
+  切出：344 块
+  字数：最长 512，最短 2，平均 444
+  表结构自检：所有表格每行的格位都补齐了，没有丢格
+  切块完成，5325 秒
+[编码] docC-scan_256 344 条，(344, 1024)，216.2 秒
+→ emb_docC-scan_256.npy / emb_docC-scan_256_ids.json
+[3/4] 混合检索（向量 0.5 + BM25 0.5）
+Building prefix dict from the default dictionary ...
+Loading model from cache C:\Users\kwj\AppData\Local\Temp\jieba.cache
+Loading model cost 1.209 seconds.
+Prefix dict has been built successfully.
+[4/4] 五个候选逐一回框并裁图
+  1. unnamed-0014 p4-4 → 第 4 页
+  2. unnamed-0235 p43-43 → 第 43 页
+  3. unnamed-0271 p51-51 → 第 51 页
+  4. unnamed-0272 p51-51 → 第 51 页
+  5. unnamed-0186 p33-33 → 第 33 页
+
+完成，5550 秒 → D:\Code\doctrace-spike\results\chain-docC-scan.html

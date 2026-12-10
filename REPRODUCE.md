@@ -1,0 +1,397 @@
+# DocTrace Spike · 复现说明
+
+一份带倾斜、带印章、没有文字层的 60 页扫描件，能不能被解析出可核验的文字和坐标；
+一本书切成块之后，30 条问题的正确段落能不能进前五。这是两天 Spike 要回答的两件事。
+
+按本文从零跑到尾约 40 分钟（首次下载模型另加 10 分钟）。每一步都给了预期数字，
+跑完对一遍，对得上就说明复现成功。
+
+---
+
+## 0. 目录结构
+
+```
+D:\Code\doctrace-spike
+├─ docs\            原始文档：docA-text.pdf、docB-scan.pdf、test-cn.pdf
+├─ gold\            标准问答 qa.csv（35 条）
+├─ scripts\         全部脚本
+├─ out\             切块、向量、解析产物（可重生成，不必入库）
+├─ results\         实验记录与命中明细
+├─ env.ps1          环境变量
+├─ requirements.txt 依赖版本清单
+└─ REPRODUCE.md     本文
+```
+
+---
+
+## 1. 前置条件
+
+- Windows 10/11，PowerShell 7
+- Python 3.12.7（用 Anaconda 的 base 建 venv，路径示例 `D:\anaconda\python.exe`）
+- 磁盘约 6 GB：venv 1.83 GB + 模型缓存 2.19 GB + 中间产物若干
+- 网络：下载模型走 ModelScope，**不要用 hf-mirror**（实测 0.45 MB/s，下 2.27 GB 要三小时）
+
+---
+
+## 2. 建环境（约 15 分钟）
+
+```powershell
+cd D:\Code\doctrace-spike
+D:\anaconda\python.exe -m venv .venv-doctrace
+& .\.venv-doctrace\Scripts\python.exe -m pip install -U pip
+& .\.venv-doctrace\Scripts\python.exe -m pip install "mineru==2.7.6"
+& .\.venv-doctrace\Scripts\python.exe -m pip install -r requirements.txt
+& .\.venv-doctrace\Scripts\python.exe -m pip check
+```
+
+预期最后一行是 `No broken requirements found`。
+
+**这一步踩过三个坑，复现时按顺序避开：**
+
+1. **不要装 MinerU 4.x。** 4.3.0 在 Windows 上是“客户端 + 本地服务”架构，启动本地服务做凭据 ACL 校验时必报 `PermissionError`，换默认目录、挪 D 盘、`icacls` 收紧权限三种办法都失败。退回 2.7.6（2.x 最后一版）。
+2. **`sentence-transformers` 必须钉 3.4.1。** 6.x 要 transformers 5.x，而 MinerU 2.7.6 钉死 4.57.6，两者打架。先装 MinerU，再降 sentence-transformers。
+3. **卸载重装可能误删 `magika`，** 之后任何解析都会报模块缺失。修法：
+   `& .\.venv-doctrace\Scripts\python.exe -m pip install --force-reinstall --no-deps magika==1.0.3`
+
+---
+
+## 3. 环境变量
+
+`env.ps1` 三行，模型缓存放 D 盘，避免 C 盘爆：
+
+```powershell
+$env:HF_HOME = "D:\models\hf"
+$env:MODELSCOPE_CACHE = "D:\models\modelscope"
+$env:HF_ENDPOINT = "https://hf-mirror.com"
+```
+
+每次开新终端先加载（点 + 空格 = 在当前窗口执行，变量才生效）：
+
+```powershell
+cd D:\Code\doctrace-spike
+. .\env.ps1
+```
+
+---
+
+## 4. 准备文档（约 3 分钟）
+
+**docA（文字版）**：国家发改委《十四五规划和 2035 年远景目标纲要》
+
+```
+https://www.ndrc.gov.cn/xxgk/zcfb/ghwb/202103/P020210323538797779059.pdf
+```
+
+下载后存为 `docs\docA-text.pdf`。预期 147 页、83,693 字符、30.3 MB、20 页含“专栏”表格。
+
+**docB（扫描模拟件）**：取 docA 前 60 页，150 DPI、整体倾斜 -0.6 度、第 1/15/30/45/60 页盖红章、不留文字层。
+
+```powershell
+& .\.venv-doctrace\Scripts\python.exe .\scripts\make_scan_pdf.py
+```
+
+预期 `docs\docB-scan.pdf` 60 页、38.6 MB，文字层只剩 75 个印章字符。
+
+**test-cn.pdf（两页测试件）**：
+
+```powershell
+& .\.venv-doctrace\Scripts\python.exe .\scripts\make_test_pdf.py
+```
+
+---
+
+## 5. 生成标准问答（约 5 秒）
+
+```powershell
+& .\.venv-doctrace\Scripts\python.exe .\scripts\make_gold.py
+```
+
+预期 `gold\qa.csv` 35 行、8 个字段、22 single + 8 cross + 5 refuse，UTF-8 带 BOM。
+
+---
+
+## 6. R1：解析扫描件并核对（约 10 分钟）
+
+```powershell
+& .\.venv-doctrace\Scripts\mineru.exe -p .\docs\docB-scan.pdf -o .\out\r1-docB -b pipeline -l ch
+```
+
+60 页约 9 分半钟，中途别关窗口。产物在 `out\r1-docB\docB-scan\auto\`。
+
+然后核对：
+
+```powershell
+& .\.venv-doctrace\Scripts\python.exe .\scripts\bbox_stats.py
+& .\.venv-doctrace\Scripts\python.exe .\scripts\r1_text_check.py
+```
+
+| 指标 | 预期 |
+|---|---|
+| 块 / 行 / span 的 bbox 覆盖率 | 全 100%（`preproc_blocks` 与 `para_blocks` 都是） |
+| 正文文字准确率 | 99.48%（`preproc_blocks` 口径，40 个正文页都 ≥95%） |
+| 单页耗时 | 9.50 秒/页 |
+| 表格 | 15 个表格块，第 18、28、37 页 `table_body` 为空（**字被并进前一页**，非丢失）→ **不通过** |
+
+R1 的判定是“正文路径通过，表格路径不通过”。表格兜底方案写在 `results\r1-parse.md` 的“退路”。
+
+**修跨页归属：关掉跨页表合并（2026-12-08 实测）**
+
+MinerU 2.x 的跨页表合并默认开启，会把续页并进起始页、导致本页空账。关掉重跑：
+
+```powershell
+$env:MINERU_TABLE_MERGE_ENABLE='0'
+& .\.venv-doctrace\Scripts\mineru.exe -p .\docs\docB-scan.pdf -o .\out\r1-docB-nomerge -b pipeline -l ch
+```
+
+| 指标 | 合并开启（`out\r1-docB`） | 合并关闭（`out\r1-docB-nomerge`） |
+|---|---|---|
+| 空表的页 | 第 18、28、37 页 | **无** |
+| 表格总字符 | 11,089 | 11,090 |
+| 第 17 / 18 页 | 925 / 0 | 517 / 403 |
+| 正文文本 | 26,345 字符、289 条目 | 逐字完全一致 |
+
+第 15 页的 `colspan` 错与这个开关无关，关掉后仍在。
+
+**修表格结构：换 hybrid 后端 + 装 CUDA 版 torch（2026-12-08 实测，整份 60 页 17 分 30 秒）**
+
+pipeline 的表格识别在合并单元格上会错配，换视觉模型直出的 hybrid 后端可解：
+
+```powershell
+& .\.venv-doctrace\Scripts\mineru.exe -p .\out\p15-only.pdf -o .\out\exp-p15-hybrid -b hybrid-auto-engine -l ch --source modelscope
+```
+
+首次运行会从 ModelScope 下载约 2.3 GB 视觉模型（约 7 分钟，之后走缓存）。
+
+**前提：torch 必须是 CUDA 版。** 依赖里默认装的是 `torch 2.15.0+cpu`，`torch.cuda.is_available()` 为 False，只能走 CPU、`batch_size=1`，单页 11 分 40 秒。本机实为 RTX 4060 Laptop GPU / 8,188 MiB，装 CUDA 版后：
+
+```powershell
+# 交大镜像（官方 download.pytorch.org 在国内常不通）
+curl.exe -L -o ".\out\torch-2.9.1+cu126-cp312-cp312-win_amd64.whl" "https://mirror.sjtu.edu.cn/pytorch-wheels/cu126/torch-2.9.1%2Bcu126-cp312-cp312-win_amd64.whl"
+curl.exe -L -o ".\out\torchvision-0.24.1+cu126-cp312-cp312-win_amd64.whl" "https://mirror.sjtu.edu.cn/pytorch-wheels/cu126/torchvision-0.24.1%2Bcu126-cp312-cp312-win_amd64.whl"
+& .\.venv-doctrace\Scripts\python.exe -m pip install ".\out\torch-2.9.1+cu126-cp312-cp312-win_amd64.whl" ".\out\torchvision-0.24.1+cu126-cp312-cp312-win_amd64.whl" --no-deps --force-reinstall
+```
+
+注意版本约束：MinerU 2.7.6 要求 `torch>=2.6.0`（2.9.1 满足）；但 `torchvision 0.29.2` 要求 `torch>=2.14.0`，所以降 torch 必须同时把 torchvision 降到 0.24.1。装完用 `python -c "import torch; print(torch.cuda.is_available())"` 应得 True。
+
+实测：模型加载 26.19 秒（原 428.77 秒）、单页 predict 约 91 秒、单页总 2.4 分钟。**整份 60 页实测 17 分 30 秒（17.5 秒/页）**，注意别用"单页 × 60"线性外推——那是 1.5–2 小时的错误估算；整份跑时模型只加载一次，图块按 `batch_size=4` 批处理（60 页切出 413 块）。换硬件只改速度、不改结果（表格结构与 CPU 版逐项一致）。
+
+整份命令（关跨页合并）：
+
+```powershell
+$env:MINERU_TABLE_MERGE_ENABLE='0'
+& .\.venv-doctrace\Scripts\mineru.exe -p .\docs\docB-scan.pdf -o .\out\r1-docB-hybrid -b hybrid-auto-engine -l ch --source modelscope
+```
+
+整份产物 `out\r1-docB-hybrid\docB-scan\hybrid_auto\`：15 张表、空表页 0、第 15 页严格 6 格、第 18/28/37 页各有本页 bbox、正文无整段丢字（与 pipeline 版差 185 字，均为目录点线与印章位置差异）。正文准确率按 `para_blocks` 口径 **99.49%**（hybrid 版没有 `preproc_blocks`），单页低于 95% 的 0 页，与 pipeline 的 99.48% 持平。
+
+核对产物用（脚本已支持传参，并兼容 content_list 的 `list_items`）：
+
+```powershell
+& .\.venv-doctrace\Scripts\python.exe .\scripts\r1_text_check.py `
+    --middle .\out\r1-docB-hybrid\docB-scan\hybrid_auto\docB-scan_middle.json `
+    --content .\out\r1-docB-hybrid\docB-scan\hybrid_auto\docB-scan_content_list.json
+```
+
+**切块前须适配 `list_items`**——目录子条目存放在该数组而非顶层 `text`（middle.json 里则在 `blocks[].lines[].spans[].content`，递归读得到）。
+
+| | pipeline | hybrid |
+|---|---|---|
+| 第 15 页表宽 | 11 格，行宽 9/10/11 混 | 严格 6 格，统一 |
+| “十三五” | 丢 | 在 |
+| `3.2` | 铺进“年均/累计” | 落在 2025 列 |
+| 字符数 | 4,104 | 1,949（`rowspan` 替代重复“类别”，非丢字） |
+
+---
+
+## 7. R3：切块（约 10 秒）
+
+```powershell
+& .\.venv-doctrace\Scripts\python.exe .\scripts\chunk_v1_pagecut.py                                    # → chunks_v1.jsonl
+& .\.venv-doctrace\Scripts\python.exe .\scripts\chunk_v2_titlepos.py                                   # → chunks_v2.jsonl
+& .\.venv-doctrace\Scripts\python.exe .\scripts\chunk_v2_titlepos.py --max-chars 256  --out .\out\chunks_v2_256.jsonl
+& .\.venv-doctrace\Scripts\python.exe .\scripts\chunk_v2_titlepos.py --max-chars 1024 --out .\out\chunks_v2_1024.jsonl
+```
+
+| 产物 | 预期块数 | 平均块长 |
+|---|---:|---:|
+| `chunks_v1.jsonl` | 359 | 344 |
+| `chunks_v2.jsonl`（512） | 272 | 271 |
+| `chunks_v2_256.jsonl` | 398 | 187 |
+| `chunks_v2_1024.jsonl` | 234 | 307 |
+
+v1 与 v2 的差别只在“一节的边界怎么定”：v1 按目录页码，v2 按标题在正文里的实际位置。v2 的覆盖校验要打出来，缺口必须是 0（各段正文 + 标题 = 74,092 字符）。
+
+---
+
+## 8. R3：向量化与首轮检索（首次约 10 分钟，有缓存后几十秒）
+
+```powershell
+& .\.venv-doctrace\Scripts\python.exe .\scripts\fetch_bge_m3.py      # 首次：约 2.19 GB，ModelScope，约 7 分钟
+& .\.venv-doctrace\Scripts\python.exe .\scripts\p2_speed.py          # 20 块测速
+& .\.venv-doctrace\Scripts\python.exe .\scripts\p3_embed_retrieve.py # 两版编码 + 30 条题检索
+& .\.venv-doctrace\Scripts\python.exe .\scripts\rejudge_hits.py      # 修正版判定
+```
+
+| 指标 | 预期 |
+|---|---|
+| 编码速度 | 0.759 秒/块 |
+| 向量维度 | 1024 |
+| v1 Recall@5 | 24/30 = 0.800 |
+| v2（512）Recall@5 | 25/30 = 0.833 |
+
+**模型这块有个坑**：`BAAI/bge-m3` 仓库只有 `pytorch_model.bin`，没有 `model.safetensors`。用 HF 默认下载会一直卡在 safetensors 的 404 上，看起来像死机。`fetch_bge_m3.py` 走 ModelScope 并排除 `onnx/`（那是另一套推理权重，白下要多花一倍时间）。
+
+---
+
+## 9. R3：调优（约 10 分钟）
+
+**第一档，块大小：**
+
+```powershell
+& .\.venv-doctrace\Scripts\python.exe .\scripts\p3_embed_retrieve.py `
+  --chunks "v2_512=out\chunks_v2.jsonl" `
+  --chunks "v2_256=out\chunks_v2_256.jsonl" `
+  --chunks "v2_1024=out\chunks_v2_1024.jsonl"
+```
+
+| 块大小 | Recall@5 |
+|---|---:|
+| 256 | 27/30 = 0.900 |
+| 512 | 25/30 = 0.833 |
+| 1024 | 21/30 = 0.700 |
+
+**第二档，BM25（脚本里已写死读 256 那版）：**
+
+```powershell
+& .\.venv-doctrace\Scripts\python.exe .\scripts\p5_bm25.py
+```
+
+| 配置 | Recall@5 | single | cross | 表格页 |
+|---|---:|---:|---:|---:|
+| 256 纯向量 | 27/30 = 0.900 | 21/22 | 6/8 | 13/15 |
+| **256 + BM25（0.5 : 0.5）** | **29/30 = 0.967** | **22/22** | 7/8 | 14/15 |
+
+最终配置就是最后一行。**Recall@5 通过线 0.85，实测 0.967。**
+
+---
+
+## 9.5 R2：引用校验（约 2 分钟）
+
+依赖前面已经算好的 `results\data\hits_v2_bm25.csv` 和 `out\chunks_v2_256.jsonl`，另外需要环境变量 `LLM_API_KEY` 已设置（DeepSeek 的 key，用户级环境变量里已有）。
+
+```powershell
+& .\.venv-doctrace\Scripts\python.exe .\scripts\cite.py
+& .\.venv-doctrace\Scripts\python.exe .\scripts\verify_cite.py
+```
+
+第一条调模型，20 条约 54 秒，输出 `out\cite_raw.jsonl`；第二条纯本地算分，几秒，输出 `results\data\cite.csv` 与 `results\data\cite-stats.txt`。
+
+预期数字：
+
+| 项目 | 预期 |
+|---|---|
+| JSON 解析成功率 | 20/20 |
+| citation 总条数 | 34 |
+| 逐字匹配率 | 20/20 = 1.000 |
+| 严格子串命中 | 34/34 |
+| 编造 chunk_id / 序号越界 | 0 / 0 |
+
+**这一步的结论有前提**：上下文给的是 R3 的 top-5，正确块已经在里面，模型等于做复制粘贴。它证明"料对时会老实抄"，不证明"料不对时不会编"。要测后者得故意给错块。
+
+另外两个已知瑕疵写在 `results\r2-citation.md`：c08 把表格脚注 `〔1〕` 当数值（引用真、答案错）、s12 拆出 5 字短引用（判定满分但撑不起句级高亮）。判定若要加"quote ≥8 字"门槛，重算后是 19/20 = 0.950。
+
+---
+
+## 9.6 R4：高亮验证（约 3 分钟）
+
+pdf.js 已放在 `scripts\lib\`，不用联网。**必须起一个本地 HTTP 服务**，`file://` 打开会被 CORS 拦。
+
+```powershell
+# 终端 1：起服务，别关
+& .\.venv-doctrace\Scripts\python.exe -m http.server 8765 --bind 127.0.0.1
+
+# 终端 2：截图（首次先装 puppeteer-core）
+npm i puppeteer-core --no-save --omit=dev
+node .\scripts\r4-shot.mjs
+```
+
+输出 `results\r4-highlight.png`，状态行会打印 5 个框的位置与墨迹数据。
+
+预期数字：
+
+| 项目 | 预期 |
+|---|---|
+| `viewport(scale=1)` | 595.30 × 841.90（与 MinerU 的 595×841 基本一致） |
+| 画布 | 833 × 1178（SCALE=1.4） |
+| 5 框墨迹占比 | 3.86% – 18.28% |
+| 纵向重心偏移 | 0.6 – 2.2 px，最大占框高 2.3% |
+| 判定 | 5/5 全对 |
+
+**坐标要注意的一点**：MinerU 的 bbox 已经是 PDF 点坐标、原点左上，canvas 也是左上原点，所以只需 `sx = canvas.width/595`、`sy = canvas.height/841` 乘一下。**别用 `viewport.convertToViewportRectangle`**——它期望左下原点的 PDF 坐标，直接喂 MinerU 的值会上下颠倒。
+
+---
+
+## 10. 一次跑完的验收对照表
+
+| 环节 | 预期数字 | 在哪看 |
+|---|---|---|
+| docA | 147 页、83,693 字符 | `pymupdf` 打开自查 |
+| docB | 60 页、文字层 75 字符 | `r1_text_check.py` |
+| qa.csv | 35 行、22/8/5 | `make_gold.py` |
+| R1 文字准确率 | 99.48% | `r1_text_check.py` |
+| R1 bbox 覆盖 | 100% | `bbox_stats.py` |
+| R1 速度 | 9.50 秒/页 | 解析日志 |
+| 切块四档 | 359 / 272 / 398 / 234 | 四个 chunks 文件 |
+| v1 召回 | 0.800 | `hits_v1.csv` |
+| v2 512 召回 | 0.833 | `hits_v2_512.csv` |
+| v2 256 召回 | 0.900 | `hits_v2_256.csv` |
+| 256 + BM25 | **0.967** | `hits_v2_bm25.csv` |
+| R2 JSON 解析率 | 20/20 | `cite_raw.jsonl` 的 `parse_ok` |
+| R2 逐字匹配 | 20/20 = 1.000 | `cite-stats.txt` |
+| R4 高亮 | 5/5 全对，重心偏移 ≤2.3% | `r4-highlight.png` + 状态行 |
+
+数字对得上，说明环境、数据、脚本三者一致。对不上，先查 Python 包版本（`pip check`），再查模型是不是下成了 onnx 那套。
+
+---
+
+## 11. 脚本清单
+
+| 脚本 | 干什么 |
+|---|---|
+| `make_test_pdf.py` | 造两页中文测试 PDF |
+| `make_scan_pdf.py` | 把 docA 前 60 页做成扫描模拟件 docB |
+| `make_gold.py` | 生成 35 条标准问答 |
+| `bbox_stats.py` | 统计 `para_blocks` 的块/行/span bbox 覆盖率 |
+| `r1_text_check.py` | 对照 docA 文字层算准确率、列空表格页 |
+| `chunk_v1_pagecut.py` | 切块 v1：按目录页码定边界 |
+| `chunk_v2_titlepos.py` | 切块 v2：按标题实际位置定边界，支持 `--max-chars` |
+| `fetch_bge_m3.py` | 从 ModelScope 下 bge-m3 到 `D:\models\bge-m3` |
+| `p2_speed.py` | 20 块测编码速度 |
+| `p3_embed_retrieve.py` | 编码 + 检索 + 输出 hits，支持 `--chunks tag=路径` |
+| `rejudge_hits.py` | 修正版命中判定（按页为主，hint 只做辅助） |
+| `p5_bm25.py` | 256 基线加 BM25 混合 |
+| `prompt.txt` | R2 的 prompt：JSON 结构 + 三条硬约束 + 虚构示例 |
+| `cite.py` | R2 调用：取 top-5 拼上下文、调 DeepSeek 要 JSON、落盘 `cite_raw.jsonl` |
+| `verify_cite.py` | R2 校验：归一化 + `rapidfuzz`，输出 `cite.csv` 与 `cite-stats.txt` |
+| `r4.html` | R4 最小页面：pdf.js 渲染 + bbox 画框 + 墨迹量化 |
+| `r4-shot.mjs` | R4 截图：puppeteer-core 驱动本机 Edge，等 `window.__done` 后截 |
+
+---
+
+## 12. 已知坑汇总
+
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| MinerU 启动报 `PermissionError` | 4.x 的本地服务凭据校验在 Windows 上过不去 | 退回 2.7.6 |
+| `pip check` 报 transformers 冲突 | sentence-transformers 6.x 要 transformers 5.x | 钉 3.4.1 |
+| 解析报 `magika` 模块缺失 | 卸载重装误删 | `pip install --force-reinstall --no-deps magika==1.0.3` |
+| 模型下载卡在 0 字节 | bge-m3 没有 safetensors，加载器一直等 404 | 用 `fetch_bge_m3.py`，别用 HF 默认下载 |
+| 下载只有 0.45 MB/s | hf-mirror 对 2 GB 级文件限速 | 换 ModelScope（5.5 MB/s） |
+| 同一页内容重复 | v1 把同页两节各切一遍 | 用 v2 |
+| cross 题全判 0/8 | 判定脚本把 `A|B` 式 hint 整串匹配 | 按页判定，hint 只做辅助 |
+| R2 报 `LLM_API_KEY 未设置` | 用的是旧终端，环境变量是后设的 | 重开终端，或先 `$env:LLM_API_KEY=[Environment]::GetEnvironmentVariable('LLM_API_KEY','User')` |
+| R2 引用满分但答案错 | 表格脚注 `〔n〕` 被当数值（c08） | 切块阶段挑出注号，或 prompt 里声明注号不是数值 |
+| 浏览器打开页面一片空白 | `file://` 打开，pdf.js 取 PDF 被 CORS 拦 | 必须起 `http.server` |
+| pdf.js 停在下 `getDocument` 不返回 | 用了 `--virtual-time-budget`，fetch 在虚拟时间下死锁 | 改用 puppeteer-core 等 `window.__done` |
+| 截图里没有画框 | `--dump-dom`/`--screenshot` 只在 load 后抓一次 | 用 `waitForFunction` 等异步渲染完成 |
+| 框整体上下颠倒 | 用了 `convertToViewportRectangle` 喂 MinerU 坐标 | 直接按 `canvas.width/595` 比例乘 |

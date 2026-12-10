@@ -1,0 +1,11 @@
+块 398，向量 (398, 1024)
+Building prefix dict from the default dictionary ...
+Dumping model to file cache C:\Users\kwj\AppData\Local\Temp\jieba.cache
+Loading model cost 0.588 seconds.
+Prefix dict has been built successfully.
+分词完成，建 BM25 索引
+
+=== v2_512 + BM25（0.5 : 0.5）===
+Recall@5：29/30 = 0.967
+  single 22/22｜cross 7/8｜表格 14/15
+明细 → D:\Code\doctrace-spike\results\hits_v2_bm25.csv

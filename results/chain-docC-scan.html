@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<style>
+ *{box-sizing:border-box;margin:0;padding:0}
+ body{background:#f6f7f9;color:#1f2329;font-family:"Microsoft YaHei","PingFang SC",sans-serif}
+ .wrap{width:1760px;padding:52px 60px 72px}
+ h1{font-size:36px;font-weight:700;letter-spacing:-.3px}
+ .sub{margin-top:12px;font-size:16px;color:#63707c;line-height:1.7}
+ .q{margin-top:34px;background:#fff;border-radius:16px;padding:26px 28px;box-shadow:0 2px 10px rgba(20,30,50,.07)}
+ .qt{font-size:22px;font-weight:700}
+ .qa{margin-top:8px;font-size:15px;color:#63707c}
+ .qa b{color:#2e7d32}
+ .cards{margin-top:16px;display:flex;flex-direction:column;gap:8px}
+ .card{display:flex;gap:14px;align-items:flex-start;padding:10px 14px;border-radius:10px;background:#f9fafb}
+ .card.hit{background:#fff;border-left:4px solid #2e7d32;box-shadow:0 1px 5px rgba(20,30,50,.07)}
+ .rk{width:26px;font-weight:700;color:#63707c;font-size:15px}
+ .card.hit .rk{color:#2e7d32}
+ .meta{width:250px;font-size:13.5px;color:#4a5561}
+ .meta b{display:block;font-size:14.5px;color:#1f2329}
+ .cov{color:#2e7d32;font-size:12.5px}
+ .txt{flex:1;font-size:14px;line-height:1.6;color:#3a434d}
+ .thead{font-size:12.5px;color:#7a8590;margin-bottom:5px}
+ .rowline{display:inline-block;background:#FFE066;border-left:4px solid #D9A441;padding:5px 10px;
+   border-radius:4px;font-size:14px;line-height:1.55;color:#3a434d}
+ .mark{background:#FFE066;box-shadow:inset 3px 0 0 #D9A441;padding:1px 4px;border-radius:3px}
+ .shot{margin-top:18px}
+ .shot img{width:1300px;border:1px solid #e3e7ec;border-radius:10px}
+ .cap{margin-top:8px;font-size:13px;color:#98a2ac}
+ .cands{display:flex;flex-direction:column;gap:14px}
+ .c{background:#fff;border-radius:14px;padding:16px 22px;box-shadow:0 2px 10px rgba(20,30,50,.07);
+   border-left:6px solid #dde3ea}
+ .c.first{border-left-color:#2e7d32}
+ .ch{display:flex;align-items:baseline;gap:14px}
+ .rk{font-size:22px;font-weight:700;color:#8894a2;min-width:34px}
+ .c.first .rk{color:#2e7d32}
+ .meta{font-size:14.5px;color:#63707c}
+ .meta b{color:#1f2329;font-size:15.5px}
+ .sc{margin-left:auto;font-size:13px;color:#8894a2}
+ .txt{margin-top:10px;font-size:15px;line-height:1.75;color:#3a434d}
+ .shot{margin-top:10px}
+ .shot img{width:1200px;border:1px solid #e3e7ec;border-radius:8px}
+ .cap{margin-top:5px;font-size:12.5px;color:#98a2ac}
+ </style></head><body><div class="wrap">
+
+<h1>问一句，五个候选都指给你看</h1>
+<p class="sub">docC-scan.pdf · 54 页 · 825 块 · 向量（0.5）+ BM25（0.5）混合检索 · 红框标出原文位置。</p>
+<div class="q"><div class="qt">二零二零年第三季度獲財政資助的私立機構有哪些？</div><div class="qa">五个候选都给了原页和命中的那一句（黄底）。<b>第 1 名只有八成把握，但正确答案一定在这五个里</b>——所以五个都摊开，您自己核。</div></div>
+<div class="cands"><div class="c first"><div class="ch"><div class="rk">1</div><div class="meta"><b>最可能</b>　unnamed-0036　原页 5-5　→ 标在第 5 页</div><div class="sc">向量 0.55　BM25 30.7</div></div><div class="txt">技術員一缺及特級技術輔導員兩缺，以文件審閱及有限制方式進行普通晉升開考的通告 34澳門貿易投資促進局佈告：二零零零年第一至第三季度獲財政資助的私立機構名單 34澳門金融管理局佈告：通告一則，關於保險公司的稽查費 37通告一則，關於保險中介人的註冊費 37通告一則，關於以綜合方法計算現存風險準備金 39通告一則，關於二零零一年至二零零三年三年間各類保險中介人年度佣金收入的中位數 39二零零零年九月三十日的資產及負債分析表 41工商業發展基金佈告：<span class="mark">二零零零年第一至第三季度獲財政資助的私人及私立機構名單 43澳門</span></div></div><div class="c"><div class="ch"><div class="rk">2</div><div class="meta"><b>第 2 候选</b>　unnamed-0037　原页 5-5　→ 标在第 5 页</div><div class="sc">向量 0.54　BM25 21.3</div></div><div class="txt">則，關於二零零一年至二零零三年三年間各類保險中介人年度佣金收入的中位數 39二零零零年九月三十日的資產及負債分析表 41工商業發展基金佈告：<span class="mark">二零零零年第一至第三季度獲財政資助的私人及私立機構名單 43澳門保安部隊事務局佈</span>告：公告一則，關於張貼為填補二等技術輔導員三缺的普通入職開考的准考人確定名單 46司法警察局佈告：公告一則，關於張貼為填補副督察一缺，以有限制方式進行普通晉升開考的准考人確定名單。</div></div><div class="c"><div class="ch"><div class="rk">3</div><div class="meta"><b>第 3 候选</b>　unnamed-0035　原页 5-5　→ 标在第 5 页</div><div class="sc">向量 0.50　BM25 22.8</div></div><div class="txt">a Guia. 32勞工暨就業局佈告：公告一則，關於張貼為填補一等助理技術員一缺，以文件審閱及有限制方式進行普通晉升開考的准考人臨時名單 33博彩監察暨協調局佈告：公告一則，關於張貼為填補特級督察十三缺，以文件審閱及有限制方式進行普通晉升開考的准考人臨時名單 33退休基金會佈告：公告一則，關於張貼為填補首席技術員一缺及特級技術輔導員兩缺，以文件審閱及有限制方式進行普通晉升開考的通告 34澳門貿易投資促進局佈告：<span class="mark">二零零零年第一至第三季度獲財政資助的私立機構名單 34澳門金融管理局佈告：</span>通告一則，關於保險公司的</div></div><div class="c"><div class="ch"><div class="rk">4</div><div class="meta"><b>第 4 候选</b>　unnamed-0564　原页 54-54　→ 标在第 54 页</div><div class="sc">向量 0.59　BM25 11.4</div></div><div class="txt">二零零零年十二月二十七日於退休基金會行政管理委員會主席 劉婉婷（是項刊登費用為MOP1,116.00）澳門貿易投資促進局名單為履行給予私人機構財政資助的八月二十六日第54/GM/97號批示，<span class="mark">澳門貿易投資促進局現刊登二零零零年第一季至第三季度受資助的名單：</span>FUNDO DE PENSOESAnúncioFaz-se(publico que se acham abertos concursos comuns, de acesso,documentais,condicionados ao pessoal do Fu</div></div><div class="c"><div class="ch"><div class="rk">5</div><div class="meta"><b>第 5 候选</b>　unnamed-0700　原页 54-54　→ 标在第 54 页</div><div class="sc">向量 0.60　BM25 10.6</div></div><div class="txt">
+* 透過澳門金融管理局結算及支付工商業發展基金名單為履行八月二十六日第54/GM/97號批示，<span class="mark">有關對私人和私人機構給予財政資助，</span>工商業發展基金現公佈二零零零年第一至第三季度獲津貼的名單：FUNDO DE DESENVOLVIMENTO INDUSTRIAL E DE COMERCIALIZACAOListaEm cumprimento do Despacho n.° 54/GM/97, de 26 de Agosto, referente aos apo</div></div></div>
+</div></body></html>

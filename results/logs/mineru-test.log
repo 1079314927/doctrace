@@ -1,0 +1,8 @@
+{
+  "error": {
+    "type": "api_error",
+    "code": "server_not_running",
+    "message": "本地 mineru 服务未运行。请先运行 'mineru server start'。",
+    "param": null
+  }
+}

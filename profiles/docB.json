@@ -1,0 +1,28 @@
+{
+  "name": "docB",
+  "drop_types": [
+    "page_number",
+    "image",
+    "header",
+    "footer"
+  ],
+  "watermark_patterns": [
+    "合同专用章"
+  ],
+  "skip_pages": [
+    1,
+    2,
+    3,
+    4,
+    5
+  ],
+  "toc_pages": [
+    2,
+    3,
+    4,
+    5
+  ],
+  "table_mode": "row",
+  "max_chars": 256,
+  "overlap": 51
+}

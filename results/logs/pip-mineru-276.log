@@ -1,0 +1,342 @@
+Looking in indexes: https://mirrors.aliyun.com/pypi/simple
+Collecting mineru==2.7.6 (from mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/44/99/a4cf2751c4055d25d16e915215c031ae362bf4bf198efed4991161c6159e/mineru-2.7.6-py3-none-any.whl (1.3 MB)
+     ---------------------------------------- 1.3/1.3 MB 247.3 kB/s eta 0:00:00
+Collecting boto3>=1.28.43 (from mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/96/6c/3e29cde4d4145bc5a9b550098694d8461b7c08f9925b37c92adc4d4e8b96/boto3-1.44.19-py3-none-any.whl (140 kB)
+Requirement already satisfied: click>=8.1.7 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from mineru==2.7.6->mineru[core]==2.7.6) (8.5.1)
+Requirement already satisfied: loguru>=0.7.2 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from mineru==2.7.6->mineru[core]==2.7.6) (0.8.0)
+Requirement already satisfied: numpy>=1.21.6 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from mineru==2.7.6->mineru[core]==2.7.6) (2.5.5)
+Collecting pdfminer.six>=20251230 (from mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/20/8b/28c4eaec9d6b036a52cb44720408f26b1a143ca9bce76cc19e8f5de00ab4/pdfminer_six-20260107-py3-none-any.whl (6.6 MB)
+     ---------------------------------------- 6.6/6.6 MB 262.4 kB/s eta 0:00:00
+Requirement already satisfied: tqdm>=4.67.1 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from mineru==2.7.6->mineru[core]==2.7.6) (4.70.1)
+Requirement already satisfied: requests in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from mineru==2.7.6->mineru[core]==2.7.6) (2.34.2)
+Requirement already satisfied: httpx in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from mineru==2.7.6->mineru[core]==2.7.6) (0.29.0)
+Requirement already satisfied: pillow>=11.0.0 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from mineru==2.7.6->mineru[core]==2.7.6) (13.0.0)
+Requirement already satisfied: pypdfium2>=4.30.0 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from mineru==2.7.6->mineru[core]==2.7.6) (5.15.2)
+Requirement already satisfied: pypdf>=5.6.0 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from mineru==2.7.6->mineru[core]==2.7.6) (7.3.0)
+Requirement already satisfied: reportlab in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from mineru==2.7.6->mineru[core]==2.7.6) (5.1.3)
+Collecting pdftext>=0.6.3 (from mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/d7/5d/997add0ca9f74d77afd9ab355b301a495420ce0b3258bf6954b00aa47465/pdftext-0.7.1-py3-none-any.whl (29 kB)
+Requirement already satisfied: modelscope>=1.26.0 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from mineru==2.7.6->mineru[core]==2.7.6) (1.40.3)
+Requirement already satisfied: huggingface-hub>=0.32.4 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from mineru==2.7.6->mineru[core]==2.7.6) (2.6.0)
+Requirement already satisfied: json-repair>=0.46.2 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from mineru==2.7.6->mineru[core]==2.7.6) (0.64.10)
+Collecting opencv-python>=4.11.0.86 (from mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/b2/40/e8c3938d34f22e629a7c599482360b1cadebc22b3c5b25bbbdccded52624/opencv_python-5.1.0.95-cp37-abi3-win_amd64.whl (48.0 MB)
+     -------------------------------------- 48.0/48.0 MB 298.7 kB/s eta 0:00:00
+Collecting fast-langdetect<0.3.0,>=0.2.3 (from mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/27/da/c621e64d4bc23f485468295bb7d4a5f2290ebb4d342c8dc448ab66808071/fast_langdetect-0.2.5-py3-none-any.whl (786 kB)
+     ------------------------------------ 786.6/786.6 kB 430.6 kB/s eta 0:00:00
+Collecting scikit-image<1.0.0,>=0.25.0 (from mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/23/4d/a3cc1e96f080e253dad2251bfae7587cf2b7912bcd76fd43fd366ff35a87/scikit_image-0.26.0-cp312-cp312-win_amd64.whl (11.9 MB)
+     -------------------------------------- 11.9/11.9 MB 327.3 kB/s eta 0:00:00
+Requirement already satisfied: openai<3,>=1.70.0 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from mineru==2.7.6->mineru[core]==2.7.6) (2.54.0)
+Requirement already satisfied: beautifulsoup4<5,>=4.13.5 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from mineru==2.7.6->mineru[core]==2.7.6) (4.15.0)
+Collecting magika<1.1.0,>=0.6.2 (from mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/62/ae/d414195bab93835ce764cb7471e7bf94e0eed396e455e1ff14de7f17d2de/magika-1.0.3-py3-none-win_amd64.whl (13.1 MB)
+     -------------------------------------- 13.1/13.1 MB 304.5 kB/s eta 0:00:00
+Collecting mineru-vl-utils<1,>=0.1.19.1 (from mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/7a/cd/bd5f56ee9da7ff8c0f43daa34ee38f2affdf653d6c533c86e531f9160ea2/mineru_vl_utils-0.2.8-py3-none-any.whl (81 kB)
+Collecting qwen-vl-utils<1,>=0.0.14 (from mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/c4/43/80f67e0336cb2fc725f8e06f7fe35c1d0fe946f4d2b8b2175e797e07349e/qwen_vl_utils-0.0.14-py3-none-any.whl (8.1 kB)
+Requirement already satisfied: soupsieve>=1.6.1 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from beautifulsoup4<5,>=4.13.5->mineru==2.7.6->mineru[core]==2.7.6) (4.1.4)
+Requirement already satisfied: typing-extensions>=4.0.0 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from beautifulsoup4<5,>=4.13.5->mineru==2.7.6->mineru[core]==2.7.6) (4.16.0)
+Collecting botocore<1.45.0,>=1.44.19 (from boto3>=1.28.43->mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/00/d8/2fd3579cd466dc24fddb092a767ee2addfd36914765d3499b0a2dc531eae/botocore-1.44.19-py3-none-any.whl (17.5 MB)
+     -------------------------------------- 17.5/17.5 MB 304.9 kB/s eta 0:00:00
+Collecting jmespath<2.0.0,>=0.7.1 (from boto3>=1.28.43->mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/14/2f/967ba146e6d58cf6a652da73885f52fc68001525b4197effc174321d70b4/jmespath-1.1.0-py3-none-any.whl (20 kB)
+Collecting s3transfer<0.20.0,>=0.19.0 (from boto3>=1.28.43->mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/e2/a4/88f9e10498759121060b8050a1554753dfc04df39bbbcc7aad9ecc8d9440/s3transfer-0.19.3-py3-none-any.whl (90 kB)
+Collecting robust-downloader>=0.0.2 (from fast-langdetect<0.3.0,>=0.2.3->mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/56/a1/779e9d0ebbdc704411ce30915a1105eb01aeaa9e402d7e446613ff8fb121/robust_downloader-0.0.2-py3-none-any.whl (15 kB)
+Collecting fasttext-predict>=0.9.2.4 (from fast-langdetect<0.3.0,>=0.2.3->mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/a7/c5/11c1f50b47f492d562974878ec34b6a0b84699f8b05e1cc3a75c65349784/fasttext_predict-0.9.2.4-cp312-cp312-win_amd64.whl (104 kB)
+Requirement already satisfied: filelock>=3.10.0 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from huggingface-hub>=0.32.4->mineru==2.7.6->mineru[core]==2.7.6) (4.3.3)
+Requirement already satisfied: fsspec>=2023.5.0 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from huggingface-hub>=0.32.4->mineru==2.7.6->mineru[core]==2.7.6) (2026.9.0)
+Requirement already satisfied: hf-xet<2.0.0,>=1.8.0 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from huggingface-hub>=0.32.4->mineru==2.7.6->mineru[core]==2.7.6) (1.8.0)
+Requirement already satisfied: httpx2<3,>=2.0.0 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from huggingface-hub>=0.32.4->mineru==2.7.6->mineru[core]==2.7.6) (2.18.0)
+Requirement already satisfied: packaging>=20.9 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from huggingface-hub>=0.32.4->mineru==2.7.6->mineru[core]==2.7.6) (26.4)
+Requirement already satisfied: pyyaml>=5.1 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from huggingface-hub>=0.32.4->mineru==2.7.6->mineru[core]==2.7.6) (6.0.4)
+Requirement already satisfied: colorama>=0.3.4 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from loguru>=0.7.2->mineru==2.7.6->mineru[core]==2.7.6) (0.4.6)
+Requirement already satisfied: win32-setctime>=1.0.0 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from loguru>=0.7.2->mineru==2.7.6->mineru[core]==2.7.6) (1.2.1)
+Requirement already satisfied: onnxruntime>=1.17.0 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from magika<1.1.0,>=0.6.2->mineru==2.7.6->mineru[core]==2.7.6) (1.32.0)
+Requirement already satisfied: httpx-retries in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from mineru-vl-utils<1,>=0.1.19.1->mineru==2.7.6->mineru[core]==2.7.6) (0.6.0)
+Requirement already satisfied: aiofiles in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from mineru-vl-utils<1,>=0.1.19.1->mineru==2.7.6->mineru[core]==2.7.6) (25.1.0)
+Requirement already satisfied: pydantic in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from mineru-vl-utils<1,>=0.1.19.1->mineru==2.7.6->mineru[core]==2.7.6) (2.14.4)
+Requirement already satisfied: modelscope-hub>=0.7.0 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from modelscope>=1.26.0->mineru==2.7.6->mineru[core]==2.7.6) (0.7.3)
+Requirement already satisfied: setuptools in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from modelscope>=1.26.0->mineru==2.7.6->mineru[core]==2.7.6) (84.2.1)
+Requirement already satisfied: urllib3>=1.26 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from modelscope>=1.26.0->mineru==2.7.6->mineru[core]==2.7.6) (2.8.0)
+Requirement already satisfied: anyio<5,>=3.5.0 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from openai<3,>=1.70.0->mineru==2.7.6->mineru[core]==2.7.6) (4.16.0)
+Requirement already satisfied: distro<2,>=1.7.0 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from openai<3,>=1.70.0->mineru==2.7.6->mineru[core]==2.7.6) (1.9.0)
+Requirement already satisfied: jiter<1,>=0.10.0 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from openai<3,>=1.70.0->mineru==2.7.6->mineru[core]==2.7.6) (0.19.0)
+Requirement already satisfied: sniffio in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from openai<3,>=1.70.0->mineru==2.7.6->mineru[core]==2.7.6) (1.3.1)
+Requirement already satisfied: certifi in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from httpx->mineru==2.7.6->mineru[core]==2.7.6) (2026.11.20)
+Requirement already satisfied: httpcore==1.* in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from httpx->mineru==2.7.6->mineru[core]==2.7.6) (1.0.9)
+Requirement already satisfied: idna in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from httpx->mineru==2.7.6->mineru[core]==2.7.6) (3.21)
+Requirement already satisfied: h11>=0.16 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from httpcore==1.*->httpx->mineru==2.7.6->mineru[core]==2.7.6) (0.16.0)
+Requirement already satisfied: charset-normalizer>=2.0.0 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from pdfminer.six>=20251230->mineru==2.7.6->mineru[core]==2.7.6) (3.5.3)
+Requirement already satisfied: cryptography>=36.0.0 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from pdfminer.six>=20251230->mineru==2.7.6->mineru[core]==2.7.6) (51.0.1)
+Collecting pydantic-settings<3.0.0,>=2.2.1 (from pdftext>=0.6.3->mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/d3/35/b4540541f66c9bd9508e44e1147af2032a43bed1f279a696c22dfa4e0e4e/pydantic_settings-2.16.4-py3-none-any.whl (85 kB)
+Collecting pypdfium2>=4.30.0 (from mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/16/1d/c62bd59dd8345cc4b640f942f465633f6b07b859d01ddb648610a7bf5c7c/pypdfium2-5.10.1-py3-none-win_amd64.whl (3.8 MB)
+     ---------------------------------------- 3.8/3.8 MB 294.3 kB/s eta 0:00:00
+Collecting av (from qwen-vl-utils<1,>=0.0.14->mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/32/5a/743a83666ded197df8b9957e2800bef9a39d52b23be2ca211bbd14b5fb22/av-19.0.2-cp312-abi3-win_amd64.whl (28.2 MB)
+     -------------------------------------- 28.2/28.2 MB 311.5 kB/s eta 0:00:00
+Requirement already satisfied: scipy>=1.11.4 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from scikit-image<1.0.0,>=0.25.0->mineru==2.7.6->mineru[core]==2.7.6) (1.18.1)
+Requirement already satisfied: networkx>=3.0 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from scikit-image<1.0.0,>=0.25.0->mineru==2.7.6->mineru[core]==2.7.6) (3.7)
+Collecting imageio!=2.35.0,>=2.33 (from scikit-image<1.0.0,>=0.25.0->mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/30/34/7fb055831d4dd5aa9994cc296b61e341f4cd5221c8119b15b0617c721c61/imageio-2.38.2-py3-none-any.whl (328 kB)
+Collecting tifffile>=2022.8.12 (from scikit-image<1.0.0,>=0.25.0->mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/5a/56/f8e1db6bc942ab6457a13c7ea8975d183b683fb9939dcc5cc59e39ad2c48/tifffile-2026.11.26-py3-none-any.whl (281 kB)
+Collecting lazy-loader>=0.4 (from scikit-image<1.0.0,>=0.25.0->mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/23/93/4e45e37f26c820216704b36b8e67cc55c490a7abd287a78a26a2c0e21386/lazy_loader-0.6-py3-none-any.whl (8.8 kB)
+Requirement already satisfied: fastapi in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from mineru==2.7.6->mineru[core]==2.7.6) (0.165.2)
+Requirement already satisfied: python-multipart in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from mineru==2.7.6->mineru[core]==2.7.6) (0.0.34)
+Requirement already satisfied: uvicorn in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from mineru==2.7.6->mineru[core]==2.7.6) (0.55.0)
+Collecting gradio==5.49.1 (from mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/8d/95/1c25fbcabfa201ab79b016c8716a4ac0f846121d4bbfd2136ffb6d87f31e/gradio-5.49.1-py3-none-any.whl (63.5 MB)
+     -------------------------------------- 63.5/63.5 MB 280.9 kB/s eta 0:00:00
+Collecting gradio-pdf==0.0.22 (from mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/81/4c/8a9177ebdb02bb55892cc8903c21eada48f40d592a0152a25e9277238c35/gradio_pdf-0.0.22-py3-none-any.whl (1.4 MB)
+     ---------------------------------------- 1.4/1.4 MB 302.0 kB/s eta 0:00:00
+Collecting aiofiles (from mineru-vl-utils<1,>=0.1.19.1->mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/a5/45/30bb92d442636f570cb5651bc661f52b610e2eec3f891a5dc3a4c3667db0/aiofiles-24.1.0-py3-none-any.whl (15 kB)
+Requirement already satisfied: brotli>=1.1.0 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from gradio==5.49.1->mineru==2.7.6->mineru[core]==2.7.6) (1.2.1)
+Collecting ffmpy (from gradio==5.49.1->mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/55/56/dd3669eccebb6d8ac81e624542ebd53fe6f08e1b8f2f8d50aeb7e3b83f99/ffmpy-1.0.0-py3-none-any.whl (5.6 kB)
+Collecting gradio-client==1.13.3 (from gradio==5.49.1->mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/6e/0b/337b74504681b5dde39f20d803bb09757f9973ecdc65fd4e819d4b11faf7/gradio_client-1.13.3-py3-none-any.whl (325 kB)
+Requirement already satisfied: groovy~=0.1 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from gradio==5.49.1->mineru==2.7.6->mineru[core]==2.7.6) (0.1.2)
+Collecting huggingface-hub>=0.32.4 (from mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/fc/16/963096d224b80909432dc16561a615fd33d2d13beef3ce4c63fa25e40867/huggingface_hub-1.33.0-py3-none-any.whl (846 kB)
+     ------------------------------------ 846.4/846.4 kB 290.0 kB/s eta 0:00:00
+Requirement already satisfied: jinja2<4.0 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from gradio==5.49.1->mineru==2.7.6->mineru[core]==2.7.6) (3.1.6)
+Requirement already satisfied: markupsafe<4.0,>=2.0 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from gradio==5.49.1->mineru==2.7.6->mineru[core]==2.7.6) (3.0.4)
+Requirement already satisfied: orjson~=3.0 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from gradio==5.49.1->mineru==2.7.6->mineru[core]==2.7.6) (3.13.0)
+Collecting pandas<3.0,>=1.0 (from gradio==5.49.1->mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/86/41/585a168330ff063014880a80d744219dbf1dd7a1c706e75ab3425a987384/pandas-2.3.3-cp312-cp312-win_amd64.whl (11.0 MB)
+     -------------------------------------- 11.0/11.0 MB 316.6 kB/s eta 0:00:00
+Collecting pillow>=11.0.0 (from mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/8c/ce/e7dfc873bdd9828f3b6e5c2bbb74e47a98ec23cc5c74fc4e54462f0d9204/pillow-11.3.0-cp312-cp312-win_amd64.whl (7.0 MB)
+     ---------------------------------------- 7.0/7.0 MB 288.4 kB/s eta 0:00:00
+Collecting pydantic (from mineru-vl-utils<1,>=0.1.19.1->mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/bd/1f/73c53fcbfb0b5a78f91176df41945ca466e71e9d9d836e5c522abda39ee7/pydantic-2.11.10-py3-none-any.whl (444 kB)
+Requirement already satisfied: pydub in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from gradio==5.49.1->mineru==2.7.6->mineru[core]==2.7.6) (0.25.1)
+Collecting ruff>=0.9.3 (from gradio==5.49.1->mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/4b/9d/18ba9730addfc7554c70d6f171fb8dc2c08e774d9fb2b98e7946ef845c59/ruff-0.17.6-py3-none-win_amd64.whl (10.4 MB)
+     -------------------------------------- 10.4/10.4 MB 251.4 kB/s eta 0:00:00
+Requirement already satisfied: safehttpx<0.2.0,>=0.1.6 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from gradio==5.49.1->mineru==2.7.6->mineru[core]==2.7.6) (0.1.7)
+Requirement already satisfied: semantic-version~=2.0 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from gradio==5.49.1->mineru==2.7.6->mineru[core]==2.7.6) (2.10.0)
+Collecting starlette<1.0,>=0.40.0 (from gradio==5.49.1->mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/81/0d/13d1d239a25cbfb19e740db83143e95c772a1fe10202dda4b76792b114dd/starlette-0.52.1-py3-none-any.whl (74 kB)
+Collecting tomlkit<0.14.0,>=0.12.0 (from gradio==5.49.1->mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/bd/75/8539d011f6be8e29f339c42e633aae3cb73bffa95dd0f9adec09b9c58e85/tomlkit-0.13.3-py3-none-any.whl (38 kB)
+Requirement already satisfied: typer<1.0,>=0.12 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from gradio==5.49.1->mineru==2.7.6->mineru[core]==2.7.6) (0.29.3)
+Collecting websockets<16.0,>=13.0 (from gradio-client==1.13.3->gradio==5.49.1->mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/7d/71/abf2ebc3bbfa40f391ce1428c7168fb20582d0ff57019b69ea20fa698043/websockets-15.0.1-cp312-cp312-win_amd64.whl (176 kB)
+Collecting matplotlib<4,>=3.10 (from mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/04/93/0d239bde12b308262265c2d98909b2f0ecad2b5deeae96241642e822e9c7/matplotlib-3.11.2-cp312-cp312-win_amd64.whl (9.3 MB)
+     ---------------------------------------- 9.3/9.3 MB 267.7 kB/s eta 0:00:00
+Collecting ultralytics<9,>=8.3.48 (from mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/37/88/04dfc911d81f18982a253604497b40be1351dfb46a12cf60b9ac010a3d5c/ultralytics-8.4.229-py3-none-any.whl (1.5 MB)
+     ---------------------------------------- 1.5/1.5 MB 243.0 kB/s eta 0:00:00
+Collecting doclayout_yolo==0.0.4 (from mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/7e/ac/6e16e92f412d94494f6fed95cfdf3ff135cf09af09e4d4f10846e9d87f75/doclayout_yolo-0.0.4-py3-none-any.whl (711 kB)
+     ------------------------------------ 711.3/711.3 kB 247.9 kB/s eta 0:00:00
+Collecting dill<1,>=0.3.8 (from mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/1e/77/dc8c558f7593132cf8fefec57c4f60c83b16941c574ac5f619abb3ae7933/dill-0.4.1-py3-none-any.whl (120 kB)
+Requirement already satisfied: ftfy<7,>=6.3.1 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from mineru==2.7.6->mineru[core]==2.7.6) (6.3.1)
+Requirement already satisfied: shapely<3,>=2.0.7 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from mineru==2.7.6->mineru[core]==2.7.6) (2.2.0)
+Requirement already satisfied: pyclipper<2,>=1.3.0 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from mineru==2.7.6->mineru[core]==2.7.6) (1.4.0)
+Collecting omegaconf<3,>=2.3.0 (from mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/4f/bd/0d9f8247b0819385213d09564eda5c52d3673313c2414d51f72883ec24cd/omegaconf-2.4.0-py3-none-any.whl (254 kB)
+Requirement already satisfied: torch<3,>=2.6.0 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from mineru==2.7.6->mineru[core]==2.7.6) (2.15.0)
+Collecting torchvision (from mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/cf/9a/a728c3af061bff5e0c8a8389b6dfe99646f8290a2f6a5f8fb624a0c15b92/torchvision-0.29.2-py3-none-win_amd64.whl (1.4 MB)
+     ---------------------------------------- 1.4/1.4 MB 222.0 kB/s eta 0:00:00
+Collecting transformers!=4.51.0,<5.0.0,>=4.49.0 (from mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/03/b8/e484ef633af3887baeeb4b6ad12743363af7cce68ae51e938e00aaa0529d/transformers-4.57.6-py3-none-any.whl (12.0 MB)
+     -------------------------------------- 12.0/12.0 MB 210.7 kB/s eta 0:00:00
+Requirement already satisfied: psutil in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from doclayout_yolo==0.0.4->mineru==2.7.6->mineru[core]==2.7.6) (7.2.2)
+Collecting py-cpuinfo (from doclayout_yolo==0.0.4->mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/e0/a9/023730ba63db1e494a271cb018dcd361bd2c917ba7004c3e49d5daf795a2/py_cpuinfo-9.0.0-py3-none-any.whl (22 kB)
+Collecting thop>=0.1.1 (from doclayout_yolo==0.0.4->mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/bb/0f/72beeab4ff5221dc47127c80f8834b4bcd0cb36f6ba91c0b1d04a1233403/thop-0.1.1.post2209072238-py3-none-any.whl (15 kB)
+Collecting seaborn>=0.11.0 (from doclayout_yolo==0.0.4->mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/83/11/00d3c3dfc25ad54e731d91449895a79e4bf2384dc3ac01809010ba88f6d5/seaborn-0.13.2-py3-none-any.whl (294 kB)
+Collecting albumentations>=1.4.11 (from doclayout_yolo==0.0.4->mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/8e/64/013409c451a44b61310fb757af4527f3de57fc98a00f40448de28b864290/albumentations-2.0.8-py3-none-any.whl (369 kB)
+Collecting accelerate>=1.5.1 (from mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/29/8e/d77aa769cf76472ede10e73e5c27ed22587ff12091fdd7408bc390f41af7/accelerate-1.16.0-py3-none-any.whl (389 kB)
+INFO: pip is looking at multiple versions of reportlab to determine which version is compatible with other requirements. This could take a while.
+Collecting reportlab (from mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/27/bb/603afbaa72589bd9519bef5d631c099407a6853465814e6a22b77a7b12d3/reportlab-5.1.2-py3-none-any.whl (2.0 MB)
+     ---------------------------------------- 2.0/2.0 MB 264.3 kB/s eta 0:00:00
+  Downloading https://mirrors.aliyun.com/pypi/packages/35/40/3b11dfcb2443a90c01f45e87c6e72f79bae3405a08bb9df61784f563f8af/reportlab-5.1.1-py3-none-any.whl (2.0 MB)
+     ---------------------------------------- 2.0/2.0 MB 229.5 kB/s eta 0:00:00
+  Downloading https://mirrors.aliyun.com/pypi/packages/4a/3c/bf68d44f160b44685fc714f746a954c71d0091b3dc4fd3c8670154b44841/reportlab-5.1.0-py3-none-any.whl (2.0 MB)
+     ---------------------------------------- 2.0/2.0 MB 229.4 kB/s eta 0:00:00
+Requirement already satisfied: safetensors>=0.4.3 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from accelerate>=1.5.1->mineru==2.7.6->mineru[core]==2.7.6) (0.8.0)
+Collecting python-dateutil<3.0.0,>=2.1 (from botocore<1.45.0,>=1.44.19->boto3>=1.28.43->mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/ec/57/56b9bcc3c9c6a792fcbaf139543cee77261f3651ca9da0c93f5c1221264b/python_dateutil-2.9.0.post0-py2.py3-none-any.whl (229 kB)
+Requirement already satisfied: cffi>=2.0.0 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from cryptography>=36.0.0->pdfminer.six>=20251230->mineru==2.7.6->mineru[core]==2.7.6) (2.1.1)
+INFO: pip is looking at multiple versions of fastapi to determine which version is compatible with other requirements. This could take a while.
+Collecting fastapi (from mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/5f/f7/7b5ee0a6b83e48196f2b7c7f407c917dbaa5996f37e91aa29e4c0f258fe7/fastapi-0.165.1-py3-none-any.whl (159 kB)
+  Downloading https://mirrors.aliyun.com/pypi/packages/c4/c1/3b74c030262a1b38b1fee180f80b4007bbc11c9ac12028cb18c7bcecaec9/fastapi-0.165.0-py3-none-any.whl (159 kB)
+  Downloading https://mirrors.aliyun.com/pypi/packages/b5/56/d1ddbd742cd6c5d309651d3906ef7c246f170b73246db9b63d8a2fd5b3b3/fastapi-0.164.0-py3-none-any.whl (157 kB)
+  Downloading https://mirrors.aliyun.com/pypi/packages/58/ef/bf79bc47e914dfabc56657bb6a2d33340b1faa5a514b0b92e842aa088d1e/fastapi-0.163.2-py3-none-any.whl (154 kB)
+Requirement already satisfied: typing-inspection>=0.4.2 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from fastapi->mineru==2.7.6->mineru[core]==2.7.6) (0.4.5)
+Requirement already satisfied: annotated-doc>=0.0.2 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from fastapi->mineru==2.7.6->mineru[core]==2.7.6) (0.0.7)
+Requirement already satisfied: opentelemetry-api>=1.44.0 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from fastapi->mineru==2.7.6->mineru[core]==2.7.6) (1.46.1)
+Requirement already satisfied: wcwidth in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from ftfy<7,>=6.3.1->mineru==2.7.6->mineru[core]==2.7.6) (0.9.6)
+Collecting contourpy>=1.0.1 (from matplotlib<4,>=3.10->mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/50/a9/dab08786bb4d77ef9a046b3c1be923be4e73c5d07d91f5a54e8ea9b09e41/contourpy-1.4.0-cp312-cp312-win_amd64.whl (234 kB)
+Collecting cycler>=0.10 (from matplotlib<4,>=3.10->mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/e7/05/c19819d5e3d95294a6f5947fb9b9629efb316b96de511b418c53d245aae6/cycler-0.12.1-py3-none-any.whl (8.3 kB)
+Requirement already satisfied: fonttools>=4.28.2 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from matplotlib<4,>=3.10->mineru==2.7.6->mineru[core]==2.7.6) (4.69.1)
+Collecting kiwisolver>=1.3.1 (from matplotlib<4,>=3.10->mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/6e/7c/7b210498f9f92e1cd7855f260fa69ef056881087b199ee20c208f0e4189a/kiwisolver-1.5.1-cp312-cp312-win_amd64.whl (70 kB)
+Collecting pyparsing>=3 (from matplotlib<4,>=3.10->mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/38/bb/d215ee7c73b61497b28a5503f9f53523f294fcc936762b7caf90e0c1c2b5/pyparsing-3.3.3-py3-none-any.whl (126 kB)
+Requirement already satisfied: flatbuffers in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from onnxruntime>=1.17.0->magika<1.1.0,>=0.6.2->mineru==2.7.6->mineru[core]==2.7.6) (25.12.19)
+Requirement already satisfied: protobuf>=4.25.8 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from onnxruntime>=1.17.0->magika<1.1.0,>=0.6.2->mineru==2.7.6->mineru[core]==2.7.6) (7.36.2)
+Requirement already satisfied: annotated-types>=0.6.0 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from pydantic->mineru-vl-utils<1,>=0.1.19.1->mineru==2.7.6->mineru[core]==2.7.6) (0.8.0)
+Collecting pydantic-core==2.33.2 (from pydantic->mineru-vl-utils<1,>=0.1.19.1->mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/43/e4/5479fecb3606c1368d496a825d8411e126133c41224c1e7238be58b87d7e/pydantic_core-2.33.2-cp312-cp312-win_amd64.whl (2.0 MB)
+     ---------------------------------------- 2.0/2.0 MB 221.2 kB/s eta 0:00:00
+Collecting python-dotenv>=1.2.2 (from pydantic-settings<3.0.0,>=2.2.1->pdftext>=0.6.3->mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/60/d1/38f3a3405989a89ac18390803e70c6ad7c7760da4f9b83cbeca0c44a0c72/python_dotenv-1.2.4-py3-none-any.whl (23 kB)
+Collecting colorlog (from robust-downloader>=0.0.2->fast-langdetect<0.3.0,>=0.2.3->mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/d4/19/0b6647bf5e331521e55d2b63bfbdc210bd9cd605189273f03614a05f702d/colorlog-6.12.0-py3-none-any.whl (12 kB)
+Requirement already satisfied: sympy>=1.13.3 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from torch<3,>=2.6.0->mineru==2.7.6->mineru[core]==2.7.6) (1.14.0)
+Collecting huggingface-hub>=0.32.4 (from mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/a8/af/48ac8483240de756d2438c380746e7130d1c6f75802ef22f3c6d49982787/huggingface_hub-0.36.2-py3-none-any.whl (566 kB)
+     ------------------------------------ 566.4/566.4 kB 189.0 kB/s eta 0:00:00
+Requirement already satisfied: regex!=2019.12.17 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from transformers!=4.51.0,<5.0.0,>=4.49.0->mineru==2.7.6->mineru[core]==2.7.6) (2026.12.6)
+Collecting tokenizers<=0.23.0,>=0.22.0 (from transformers!=4.51.0,<5.0.0,>=4.49.0->mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/65/71/0670843133a43d43070abeb1949abfdef12a86d490bea9cd9e18e37c5ff7/tokenizers-0.22.2-cp39-abi3-win_amd64.whl (2.7 MB)
+     ---------------------------------------- 2.7/2.7 MB 324.0 kB/s eta 0:00:00
+Collecting polars>=0.20.0 (from ultralytics<9,>=8.3.48->mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/03/bd/f7e92f928be51649fb5ab5b230a5a1ff86c43402836b8989d16c6491fe75/polars-2.2.0-py3-none-any.whl (1.0 MB)
+     ---------------------------------------- 1.0/1.0 MB 317.5 kB/s eta 0:00:00
+Collecting nvidia-ml-py>=12.0.0 (from ultralytics<9,>=8.3.48->mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/53/a1/1681dfa1c904d4e3e72e51b55a0ff012d50b766843ef832d584abe2113c6/nvidia_ml_py-13.615.71-py3-none-any.whl (58 kB)
+Collecting ultralytics-thop>=2.2.4 (from ultralytics<9,>=8.3.48->mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/c6/6b/4c47d97cc649ca0e04f2a30f099e9a7d28e9f2145c8e11dcac5e16f2cd46/ultralytics_thop-2.2.5-py3-none-any.whl (32 kB)
+Collecting ultralytics-platform>=0.1.102 (from ultralytics<9,>=8.3.48->mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/d9/0b/0ce0bb8722e022c052bfebd34fcaeeaf0c7456bb822e22b3fdb9d47307c1/ultralytics_platform-0.1.136-py3-none-any.whl (107 kB)
+Collecting albucore==0.0.24 (from albumentations>=1.4.11->doclayout_yolo==0.0.4->mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/0a/e2/91f145e1f32428e9e1f21f46a7022ffe63d11f549ee55c3b9265ff5207fc/albucore-0.0.24-py3-none-any.whl (15 kB)
+Collecting opencv-python-headless>=4.9.0.80 (from albumentations>=1.4.11->doclayout_yolo==0.0.4->mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/26/d1/a52c8d8e1cecf86725930170dfba1c7c1f59674ac8f131e96583aa41433d/opencv_python_headless-5.1.0.95-cp37-abi3-win_amd64.whl (47.8 MB)
+     -------------------------------------- 47.8/47.8 MB 255.4 kB/s eta 0:00:00
+Collecting stringzilla>=3.10.4 (from albucore==0.0.24->albumentations>=1.4.11->doclayout_yolo==0.0.4->mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/e3/12/a384048ac154c21e3fdd554b23cc06d21f55fc28a7e35b5e91ee52744723/stringzilla-5.3.2-cp312-cp312-win_amd64.whl (751 kB)
+     ------------------------------------ 751.4/751.4 kB 267.6 kB/s eta 0:00:00
+Collecting simsimd>=5.9.2 (from albucore==0.0.24->albumentations>=1.4.11->doclayout_yolo==0.0.4->mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/45/89/a45ef421b70d557eac7d196b03e45ff9ff8c7c786b4e54dfb505c1efc0f1/simsimd-6.5.16-cp312-cp312-win_amd64.whl (87 kB)
+Requirement already satisfied: pycparser in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from cffi>=2.0.0->cryptography>=36.0.0->pdfminer.six>=20251230->mineru==2.7.6->mineru[core]==2.7.6) (3.12)
+Requirement already satisfied: pytz>=2020.1 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from pandas<3.0,>=1.0->gradio==5.49.1->mineru==2.7.6->mineru[core]==2.7.6) (2026.6)
+Requirement already satisfied: tzdata>=2022.7 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from pandas<3.0,>=1.0->gradio==5.49.1->mineru==2.7.6->mineru[core]==2.7.6) (2026.6)
+Collecting polars-runtime-32==2.2.0 (from polars>=0.20.0->ultralytics<9,>=8.3.48->mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/98/b0/46ba9b0a91334c88d4e5d5108daccaeda1e77726ca11f31357191d7aae69/polars_runtime_32-2.2.0-cp311-abi3-win_amd64.whl (51.3 MB)
+     -------------------------------------- 51.3/51.3 MB 247.0 kB/s eta 0:00:00
+Collecting six>=1.5 (from python-dateutil<3.0.0,>=2.1->botocore<1.45.0,>=1.44.19->boto3>=1.28.43->mineru==2.7.6->mineru[core]==2.7.6)
+  Downloading https://mirrors.aliyun.com/pypi/packages/b7/ce/149a00dd41f10bc29e5921b496af8b574d8413afcd5e30dfa0ed46c2cc5e/six-1.17.0-py2.py3-none-any.whl (11 kB)
+Requirement already satisfied: mpmath<1.4,>=1.1.0 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from sympy>=1.13.3->torch<3,>=2.6.0->mineru==2.7.6->mineru[core]==2.7.6) (1.3.0)
+Requirement already satisfied: shellingham>=1.3.0 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from typer<1.0,>=0.12->gradio==5.49.1->mineru==2.7.6->mineru[core]==2.7.6) (1.5.4)
+Requirement already satisfied: rich>=13.8.0 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from typer<1.0,>=0.12->gradio==5.49.1->mineru==2.7.6->mineru[core]==2.7.6) (15.0.0)
+Requirement already satisfied: markdown-it-py>=2.2.0 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from rich>=13.8.0->typer<1.0,>=0.12->gradio==5.49.1->mineru==2.7.6->mineru[core]==2.7.6) (4.3.0)
+Requirement already satisfied: pygments<3.0.0,>=2.13.0 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from rich>=13.8.0->typer<1.0,>=0.12->gradio==5.49.1->mineru==2.7.6->mineru[core]==2.7.6) (2.21.0)
+Requirement already satisfied: mdurl~=0.1 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from markdown-it-py>=2.2.0->rich>=13.8.0->typer<1.0,>=0.12->gradio==5.49.1->mineru==2.7.6->mineru[core]==2.7.6) (0.1.2)
+Requirement already satisfied: httpcore2==2.18.0 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from httpx2<3,>=2.0.0->huggingface-hub>=0.32.4->mineru==2.7.6->mineru[core]==2.7.6) (2.18.0)
+Requirement already satisfied: truststore>=0.10 in d:\code\doctrace-spike\.venv-doctrace\lib\site-packages (from httpx2<3,>=2.0.0->huggingface-hub>=0.32.4->mineru==2.7.6->mineru[core]==2.7.6) (0.10.5)
+Installing collected packages: simsimd, py-cpuinfo, nvidia-ml-py, fasttext-predict, websockets, tomlkit, tifffile, stringzilla, six, ruff, python-dotenv, pypdfium2, pyparsing, pydantic-core, polars-runtime-32, pillow, opencv-python-headless, opencv-python, omegaconf, lazy-loader, kiwisolver, jmespath, ffmpy, dill, cycler, contourpy, colorlog, av, aiofiles, starlette, robust-downloader, reportlab, qwen-vl-utils, python-dateutil, pydantic, polars, magika, imageio, huggingface-hub, albucore, ultralytics-thop, ultralytics-platform, torchvision, tokenizers, thop, scikit-image, pydantic-settings, pdfminer.six, pandas, matplotlib, gradio-client, fastapi, fast-langdetect, botocore, albumentations, accelerate, ultralytics, transformers, seaborn, s3transfer, pdftext, mineru-vl-utils, gradio, gradio-pdf, doclayout_yolo, boto3, mineru
+  Attempting uninstall: tomlkit
+    Found existing installation: tomlkit 0.14.0
+    Uninstalling tomlkit-0.14.0:
+      Successfully uninstalled tomlkit-0.14.0
+  Attempting uninstall: pypdfium2
+    Found existing installation: pypdfium2 5.15.2
+    Uninstalling pypdfium2-5.15.2:
+      Successfully uninstalled pypdfium2-5.15.2
+  Attempting uninstall: pydantic-core
+    Found existing installation: pydantic_core 2.50.5
+    Uninstalling pydantic_core-2.50.5:
+      Successfully uninstalled pydantic_core-2.50.5
+  Attempting uninstall: pillow
+    Found existing installation: pillow 13.0.0
+    Uninstalling pillow-13.0.0:
+      Successfully uninstalled pillow-13.0.0
+  Attempting uninstall: aiofiles
+    Found existing installation: aiofiles 25.1.0
+    Uninstalling aiofiles-25.1.0:
+      Successfully uninstalled aiofiles-25.1.0
+  Attempting uninstall: starlette
+    Found existing installation: starlette 1.10.0
+    Uninstalling starlette-1.10.0:
+      Successfully uninstalled starlette-1.10.0
+  Attempting uninstall: reportlab
+    Found existing installation: reportlab 5.1.3
+    Uninstalling reportlab-5.1.3:
+      Successfully uninstalled reportlab-5.1.3
+  Attempting uninstall: python-dateutil
+    Found existing installation: python-dateutil 4.0.0
+    Uninstalling python-dateutil-4.0.0:
+      Successfully uninstalled python-dateutil-4.0.0
+  Attempting uninstall: pydantic
+    Found existing installation: pydantic 2.14.4
+    Uninstalling pydantic-2.14.4:
+      Successfully uninstalled pydantic-2.14.4
+  Attempting uninstall: huggingface-hub
+    Found existing installation: huggingface_hub 2.6.0
+    Uninstalling huggingface_hub-2.6.0:
+      Successfully uninstalled huggingface_hub-2.6.0
+  Attempting uninstall: tokenizers
+    Found existing installation: tokenizers 0.23.3
+    Uninstalling tokenizers-0.23.3:
+      Successfully uninstalled tokenizers-0.23.3
+  Attempting uninstall: pandas
+    Found existing installation: pandas 3.1.2
+    Uninstalling pandas-3.1.2:
+      Successfully uninstalled pandas-3.1.2
+  Attempting uninstall: gradio-client
+    Found existing installation: gradio_client 2.7.2
+    Uninstalling gradio_client-2.7.2:
+      Successfully uninstalled gradio_client-2.7.2
+  Attempting uninstall: fastapi
+    Found existing installation: fastapi 0.165.2
+    Uninstalling fastapi-0.165.2:
+      Successfully uninstalled fastapi-0.165.2
+  Attempting uninstall: transformers
+    Found existing installation: transformers 5.26.0
+    Uninstalling transformers-5.26.0:
+      Successfully uninstalled transformers-5.26.0
+  Attempting uninstall: mineru-vl-utils
+    Found existing installation: mineru_vl_utils 2.0.9
+    Uninstalling mineru_vl_utils-2.0.9:
+      Successfully uninstalled mineru_vl_utils-2.0.9
+  Attempting uninstall: gradio
+    Found existing installation: gradio 6.33.0
+    Uninstalling gradio-6.33.0:
+      Successfully uninstalled gradio-6.33.0
+  Attempting uninstall: mineru
+    Found existing installation: mineru 4.3.0
+    Uninstalling mineru-4.3.0:
+      Successfully uninstalled mineru-4.3.0
+ERROR: pip's dependency resolver does not currently take into account all the packages that are installed. This behaviour is the source of the following dependency conflicts.
+docvortex 0.7.2 requires pydantic<3,>=2.12.5, but you have pydantic 2.11.10 which is incompatible.
+docvortex 0.7.2 requires pypdfium2<6,>=5.13.0, but you have pypdfium2 5.10.1 which is incompatible.
+hf-gradio 0.4.1 requires gradio-client<3.0,>=2.0, but you have gradio-client 1.13.3 which is incompatible.
+kernels 0.19.1 requires huggingface-hub>=1.32.0, but you have huggingface-hub 0.36.2 which is incompatible.
+sentence-transformers 6.3.0 requires huggingface-hub<3.0.0,>=1.3.0, but you have huggingface-hub 0.36.2 which is incompatible.
+sentence-transformers 6.3.0 requires transformers<6.0.0,>=5.0.0, but you have transformers 4.57.6 which is incompatible.
+Successfully installed accelerate-1.16.0 aiofiles-24.1.0 albucore-0.0.24 albumentations-2.0.8 av-19.0.2 boto3-1.44.19 botocore-1.44.19 colorlog-6.12.0 contourpy-1.4.0 cycler-0.12.1 dill-0.4.1 doclayout_yolo-0.0.4 fast-langdetect-0.2.5 fastapi-0.163.2 fasttext-predict-0.9.2.4 ffmpy-1.0.0 gradio-5.49.1 gradio-client-1.13.3 gradio-pdf-0.0.22 huggingface-hub-0.36.2 imageio-2.38.2 jmespath-1.1.0 kiwisolver-1.5.1 lazy-loader-0.6 magika-1.0.3 matplotlib-3.11.2 mineru-2.7.6 mineru-vl-utils-0.2.8 nvidia-ml-py-13.615.71 omegaconf-2.4.0 opencv-python-5.1.0.95 opencv-python-headless-5.1.0.95 pandas-2.3.3 pdfminer.six-20260107 pdftext-0.7.1 pillow-11.3.0 polars-2.2.0 polars-runtime-32-2.2.0 py-cpuinfo-9.0.0 pydantic-2.11.10 pydantic-core-2.33.2 pydantic-settings-2.16.4 pyparsing-3.3.3 pypdfium2-5.10.1 python-dateutil-2.9.0.post0 python-dotenv-1.2.4 qwen-vl-utils-0.0.14 reportlab-5.1.0 robust-downloader-0.0.2 ruff-0.17.6 s3transfer-0.19.3 scikit-image-0.26.0 seaborn-0.13.2 simsimd-6.5.16 six-1.17.0 starlette-0.52.1 stringzilla-5.3.2 thop-0.1.1.post2209072238 tifffile-2026.11.26 tokenizers-0.22.2 tomlkit-0.13.3 torchvision-0.29.2 transformers-4.57.6 ultralytics-8.4.229 ultralytics-platform-0.1.136 ultralytics-thop-2.2.5 websockets-15.0.1
+
+[notice] A new release of pip is available: 24.2 -> 26.3
+[notice] To update, run: D:\Code\doctrace-spike\.venv-doctrace\Scripts\python.exe -m pip install --upgrade pip

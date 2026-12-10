@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<style>
+ *{box-sizing:border-box;margin:0;padding:0}
+ body{background:#f6f7f9;color:#1f2329;font-family:"Microsoft YaHei","PingFang SC",sans-serif}
+ .wrap{width:1760px;padding:52px 60px 72px}
+ h1{font-size:36px;font-weight:700;letter-spacing:-.3px}
+ .sub{margin-top:12px;font-size:16px;color:#63707c;line-height:1.7}
+ .q{margin-top:34px;background:#fff;border-radius:16px;padding:26px 28px;box-shadow:0 2px 10px rgba(20,30,50,.07)}
+ .qt{font-size:22px;font-weight:700}
+ .qa{margin-top:8px;font-size:15px;color:#63707c}
+ .qa b{color:#2e7d32}
+ .cards{margin-top:16px;display:flex;flex-direction:column;gap:8px}
+ .card{display:flex;gap:14px;align-items:flex-start;padding:10px 14px;border-radius:10px;background:#f9fafb}
+ .card.hit{background:#fff;border-left:4px solid #2e7d32;box-shadow:0 1px 5px rgba(20,30,50,.07)}
+ .rk{width:26px;font-weight:700;color:#63707c;font-size:15px}
+ .card.hit .rk{color:#2e7d32}
+ .meta{width:250px;font-size:13.5px;color:#4a5561}
+ .meta b{display:block;font-size:14.5px;color:#1f2329}
+ .cov{color:#2e7d32;font-size:12.5px}
+ .txt{flex:1;font-size:14px;line-height:1.6;color:#3a434d}
+ .thead{font-size:12.5px;color:#7a8590;margin-bottom:5px}
+ .rowline{display:inline-block;background:#FFE066;border-left:4px solid #D9A441;padding:5px 10px;
+   border-radius:4px;font-size:14px;line-height:1.55;color:#3a434d}
+ .mark{background:#FFE066;box-shadow:inset 3px 0 0 #D9A441;padding:1px 4px;border-radius:3px}
+ .shot{margin-top:18px}
+ .shot img{width:1300px;border:1px solid #e3e7ec;border-radius:10px}
+ .cap{margin-top:8px;font-size:13px;color:#98a2ac}
+ .cands{display:flex;flex-direction:column;gap:14px}
+ .c{background:#fff;border-radius:14px;padding:16px 22px;box-shadow:0 2px 10px rgba(20,30,50,.07);
+   border-left:6px solid #dde3ea}
+ .c.first{border-left-color:#2e7d32}
+ .ch{display:flex;align-items:baseline;gap:14px}
+ .rk{font-size:22px;font-weight:700;color:#8894a2;min-width:34px}
+ .c.first .rk{color:#2e7d32}
+ .meta{font-size:14.5px;color:#63707c}
+ .meta b{color:#1f2329;font-size:15.5px}
+ .sc{margin-left:auto;font-size:13px;color:#8894a2}
+ .txt{margin-top:10px;font-size:15px;line-height:1.75;color:#3a434d}
+ .shot{margin-top:10px}
+ .shot img{width:1200px;border:1px solid #e3e7ec;border-radius:8px}
+ .cap{margin-top:5px;font-size:12.5px;color:#98a2ac}
+ </style></head><body><div class="wrap">
+
+<h1>问一句，五个候选都指给你看</h1>
+<p class="sub">本科生学生手册.pdf · 299 页 · 1094 块 · 向量（0.5）+ BM25（0.5）混合检索 · 黄底压在原文那句话上。</p>
+<div class="q"><div class="qt">对别的专业有兴趣，可以申请转专业吗</div><div class="qa">五个候选都给了原页和命中的那一句（黄底）。<b>第 1 名只有八成把握，但正确答案一定在这五个里</b>——所以五个都摊开，您自己核。</div></div>
+<div class="cands"><div class="c first"><div class="ch"><div class="rk">1</div><div class="meta"><b>最可能</b>　c0609　原页 162-162　→ 标在第 162 页</div><div class="sc">向量 0.70　BM25 21.7</div></div><div class="txt">（2022年修订）华南工教〔2022〕29号第一条为满足学生个性发展，进一步调动学生的学习积极性与主动性，规范全日制本科学生（以下简称学生）转专业管理，根据《普通高等学校学生管理规定》（中华人民共和国教育部令第41号）及学校学生学籍管理相关规定，结合学校实际，制定本办法。第二条学生在学习期间对其他专业有兴趣和专长的，<span class="mark">可申请转专业，</span>转专业工作坚持公平、公正、公开的原则，每个学生在校期间只能转一次专业。第三条有下列情况之一者，不得转专业：1．在校期间已进行一次转专业的学生（因大类招生分流不计入转专业次数）。</div></div><div class="c"><div class="ch"><div class="rk">2</div><div class="meta"><b>第 2 候选</b>　c0092　原页 25-25　→ 标在第 25 页</div><div class="sc">向量 0.64　BM25 25.0</div></div><div class="txt">无故缺席的，根据学校有关规定给予批评教育，情节严重的，给予相应的纪律处分。第二十条学校应当开展学生诚信教育，以适当方式记录学生学业、学术、品行等方面的诚信信息，建立对失信行为的约束和惩戒机制；对有严重失信行为的，可以规定给予相应的纪律处分，对违背学术诚信的，可以对其获得学位及学术称号、荣誉等作出限制。第三节转专业与转学第二十一条学生在学习期间对其他专业有兴趣和专长的，<span class="mark">可以申请转专业；</span>以特殊招生形式录取的学生，国家有相关规定或者录取前与学校有明确约定的，不得转专业。</div></div><div class="c"><div class="ch"><div class="rk">3</div><div class="meta"><b>第 3 候选</b>　c0093　原页 25-25　→ 标在第 25 页</div><div class="sc">向量 0.72　BM25 18.9</div></div><div class="txt">以特殊招生形式录取的学生，国家有相关规定或者录取前与学校有明确约定的，不得转专业。学校应当制定学生转专业的具体办法，建立公平、公正的标准和程序，健全公示制度。学校根据社会对人才需求情况的发展变化，需要适当调整专业的，应当允许在读学生转到其他相关专业就读。休学创业或退役后复学的学生，因自身情况需要转专业的，学校应当优先考虑。第二十二条学生一般应当在被录取学校完成学业。因患病或者有特殊困难、特别需要，无法继续在本校学习或者不适应本校学习要求的，<span class="mark">可以申请转学。</span></div></div><div class="c"><div class="ch"><div class="rk">4</div><div class="meta"><b>第 4 候选</b>　c0615　原页 163-163　→ 标在第 163 页</div><div class="sc">向量 0.70　BM25 18.5</div></div><div class="txt">（三）帮扶转专业学生在原专业学习确有困难的，<span class="mark">可申请帮扶转专业。</span>有以下两种情况之一的学生可申请帮扶转专业：1．学生入学后发现某种疾病或生理缺陷，经二级甲等医院或相关专科医院检查证明，并经学校医院复核，不能在原专业学习，但尚能在本校其他专业学习。2．学生对所学专业不感兴趣且学习成绩较差，继续原专业学习确有困难。申请帮扶转专业学生高考分数不得低于申请转入专业当年当地高考录取分数线；高考科类为文科的学生不能转入理工类专业。</div></div><div class="c"><div class="ch"><div class="rk">5</div><div class="meta"><b>第 5 候选</b>　c0263　原页 72-72　→ 标在第 72 页</div><div class="sc">向量 0.64　BM25 20.9</div></div><div class="txt">2.经学校认可，学生确有某种特殊困难或非本人原因，不转专业或不转学则无法继续学习者；3.学生对学校其他某一专业有兴趣和专长，并能提供充足的佐证材料，转专业后更能发挥其特长者；4.休学创业或退役后复学学生申请转入与创业或服役相关专业学习者；5.根据学校其他规定，允许部分学生转专业的。第四十一条学生有下列情形之一者，<span class="mark">不得转专业：</span>1．在校期间已进行了一次转专业的学生；2．第六学期及以后的学生；3．运动训练专业及以高水平运动队录取的学生；</div></div></div>
+</div></body></html>

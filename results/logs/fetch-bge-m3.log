@@ -1,0 +1,42 @@
+共 12 个文件，落到 D:\models\bge-m3
+[1/12] 已存在，跳过 1_Pooling/config.json
+[2/12] 已存在，跳过 colbert_linear.pt
+[3/12] 已存在，跳过 config.json
+[4/12] 已存在，跳过 config_sentence_transformers.json
+[5/12] 已存在，跳过 modules.json
+[6/12] 下载 pytorch_model.bin
+    … 已下 100 MB，5.88 MB/s
+    … 已下 200 MB，5.64 MB/s
+    … 已下 300 MB，5.58 MB/s
+    … 已下 400 MB，5.54 MB/s
+    … 已下 500 MB，5.52 MB/s
+    … 已下 600 MB，5.51 MB/s
+    … 已下 700 MB，5.51 MB/s
+    … 已下 800 MB，5.50 MB/s
+    … 已下 900 MB，5.50 MB/s
+    … 已下 1000 MB，5.50 MB/s
+    … 已下 1100 MB，5.49 MB/s
+    … 已下 1200 MB，5.49 MB/s
+    … 已下 1300 MB，5.49 MB/s
+    … 已下 1400 MB，5.48 MB/s
+    … 已下 1500 MB，5.48 MB/s
+    … 已下 1600 MB，5.48 MB/s
+    … 已下 1700 MB，5.48 MB/s
+    … 已下 1800 MB，5.48 MB/s
+    … 已下 1900 MB，5.47 MB/s
+    … 已下 2000 MB，5.47 MB/s
+    … 已下 2100 MB，5.47 MB/s
+    完成 2165.9 MB，395.7 秒
+[7/12] 下载 sentence_bert_config.json
+    完成 0.0 MB，0.6 秒
+[8/12] 下载 sentencepiece.bpe.model
+    完成 4.8 MB，1.3 秒
+[9/12] 下载 sparse_linear.pt
+    完成 0.0 MB，0.5 秒
+[10/12] 下载 special_tokens_map.json
+    完成 0.0 MB，0.5 秒
+[11/12] 下载 tokenizer.json
+    完成 16.3 MB，2.7 秒
+[12/12] 下载 tokenizer_config.json
+    完成 0.0 MB，0.4 秒
+全部完成，D:\models\bge-m3 合计 2189 MB

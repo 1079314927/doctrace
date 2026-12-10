@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>R4 高亮最小验证</title>
+<style>
+  body { margin: 0; padding: 12px; font: 14px/1.6 "Microsoft YaHei", sans-serif; background: #f5f5f5; }
+  #bar { position: sticky; top: 0; background: #fff; padding: 8px 12px; border-bottom: 1px solid #ddd; z-index: 2; }
+  #bar input { width: 56px; }
+  #status { display: block; margin-top: 6px; font-family: Consolas, monospace; font-size: 12px;
+            white-space: pre-wrap; color: #333; max-height: 220px; overflow: auto; }
+  canvas { display: block; margin: 10px 0; background: #fff; box-shadow: 0 1px 6px rgba(0,0,0,.2); }
+</style>
+</head>
+<body>
+<div id="bar">
+  <label>页码 <input id="pageNo" type="number" value="1" min="1"></label>
+  <button id="drawBtn">画框</button>
+  <span id="tip">第 2 页有 5 个验证框；其它页只渲染不画框</span>
+  <span id="status">等待加载…</span>
+</div>
+<canvas id="cv"></canvas>
+
+<script src="./lib/pdf.min.js"></script>
+<script>
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const statusEl = document.getElementById('status');
+const lines = [];
+function log(s) { lines.push(s); statusEl.textContent = lines.join('\n'); }
+
+// 出错也要写进状态行，别只丢控制台
+window.addEventListener('error', (e) => log('JS 错误：' + e.message));
+window.addEventListener('unhandledrejection', (e) => log('Promise 失败：' + (e.reason && e.reason.message ? e.reason.message : e.reason)));
+
+log('脚本已启动，pdfjsLib = ' + (typeof pdfjsLib));
+
+pdfjsLib.GlobalWorkerOptions.workerSrc = './lib/pdf.worker.min.js';
+
+// MinerU 报的页面尺寸（PDF 点，等价于 pdf.js 的 PDF 用户空间）
+const PAGE_W = 595;
+const PAGE_H = 841;
+const SCALE = 1.4;          // 只影响清晰度，不影响坐标逻辑
+const BBOX_PAGE = 2;        // 下面这 5 组 bbox 属于第 2 页（1-based）
+
+// 取自 docB-scan_middle.json 第 2 页的 preproc_blocks，覆盖顶部到页脚
+const BBOXES = [
+  { id: 1, label: '目录（居中标题）',   box: [272, 140, 329, 162] },
+  { id: 2, label: '第一篇标题',        box: [83, 194, 515, 213] },
+  { id: 3, label: '第一章正文',        box: [111, 219, 518, 287] },
+  { id: 4, label: '第八章正文',        box: [108, 444, 515, 538] },
+  { id: 5, label: '第十五章正文',      box: [106, 669, 513, 738] },
+];
+
+const pdfUrl = '../docs/docB-scan.pdf';
+
+async function render(pageNo, draw) {
+  try {
+    log('开始加载文档：' + pdfUrl);
+    const pdf = await pdfjsLib.getDocument(pdfUrl).promise;
+    log(`文档已加载，共 ${pdf.numPages} 页`);
+    const page = await pdf.getPage(pageNo);
+    const vp1 = page.getViewport({ scale: 1 });
+    const vp = page.getViewport({ scale: SCALE });
+
+    // 关键对照：如果 vp1 正好是 595×841，说明 MinerU 与 pdf.js 同一套坐标系
+    log(`第 ${pageNo} 页 viewport(scale=1) = ${vp1.width.toFixed(2)} × ${vp1.height.toFixed(2)}`);
+    log(`MinerU page_size = ${PAGE_W} × ${PAGE_H}`);
+    const sameX = Math.abs(vp1.width - PAGE_W) < 1;
+    const sameY = Math.abs(vp1.height - PAGE_H) < 1;
+    log(`坐标系一致：x ${sameX ? '是' : '否'}，y ${sameY ? '是' : '否'}`);
+
+    cv.width = Math.floor(vp.width);
+    cv.height = Math.floor(vp.height);
+    await page.render({ canvasContext: ctx, viewport: vp }).promise;
+    log(`画布尺寸 ${cv.width} × ${cv.height}，渲染完成`);
+
+    if (!draw) {
+      log('未要求画框。想看第 2 页的 5 个框，点「画框」或加 ?p=2&draw=1');
+      return;
+    }
+    if (pageNo !== BBOX_PAGE) {
+      log(`注意：这些 bbox 属于第 ${BBOX_PAGE} 页，当前是第 ${pageNo} 页，不画（避免误导）`);
+      return;
+    }
+    drawBoxes();
+  } catch (err) {
+    log(`失败：${err.message}`);
+    console.error(err);
+  } finally {
+    window.__done = true;        // 给截图脚本一个「可以截了」的信号
+    window.__status = lines.join('\n');
+  }
+}
+
+function drawBoxes() {
+  // bbox 原点左上、y 向下，canvas 也是左上、y 向下 → 只需按比例换成画布像素
+  const sx = cv.width / PAGE_W;
+  const sy = cv.height / PAGE_H;
+  log(`缩放比例：sx=${sx.toFixed(4)}，sy=${sy.toFixed(4)}`);
+
+  // 先量原始像素，再画框（画完再量就被红框污染了）
+  const metrics = BBOXES.map((b) => measureInk(b.box, sx, sy));
+
+  BBOXES.forEach((b, i) => {
+    const [x0, y0, x1, y1] = b.box;
+    const rx = x0 * sx;
+    const ry = y0 * sy;
+    const rw = (x1 - x0) * sx;
+    const rh = (y1 - y0) * sy;
+
+    ctx.fillStyle = 'rgba(255, 0, 0, 0.12)';
+    ctx.fillRect(rx, ry, rw, rh);
+    ctx.strokeStyle = 'rgba(220, 0, 0, 0.95)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(rx, ry, rw, rh);
+
+    // 编号放到框左上角外的左侧，别压住文字
+    ctx.fillStyle = '#b00000';
+    ctx.font = 'bold 18px "Microsoft YaHei", sans-serif';
+    ctx.fillText(String(b.id), Math.max(2, rx - 24), ry + 18);
+
+    const m = metrics[i];
+    log(`#${b.id} ${b.label}  bbox=[${x0},${y0},${x1},${y1}] → [${rx.toFixed(1)},${ry.toFixed(1)},${rw.toFixed(1)}×${rh.toFixed(1)}]`);
+    log(`   框内墨迹占比 ${(m.ink * 100).toFixed(2)}%  纵向重心偏移 ${m.dy.toFixed(1)}px（框高 ${rh.toFixed(1)}，占 ${(Math.abs(m.dy) / rh * 100).toFixed(1)}%）`);
+
+    if (rx < 0 || ry < 0 || rx + rw > cv.width || ry + rh > cv.height) {
+      log(`  ⚠ #${b.id} 超出画布范围`);
+    }
+  });
+
+  const ys = BBOXES.map((b) => b.box[1]);
+  log(`5 个框纵向跨度：y ${Math.min(...ys)} – ${Math.max(...ys)}（页面高 ${PAGE_H}）`);
+  log('判定：墨迹占比 > 1% 且纵向重心偏移 < 框高 30%，算框对');
+}
+
+// 框内深色像素比例 + 暗像素纵向重心相对框中心的偏移
+function measureInk(box, sx, sy) {
+  const [x0, y0, x1, y1] = box;
+  const rx = Math.floor(x0 * sx);
+  const ry = Math.floor(y0 * sy);
+  const rw = Math.floor((x1 - x0) * sx);
+  const rh = Math.floor((y1 - y0) * sy);
+  const pad = 2;   // 往内收 2px，避开边缘抗锯齿
+  const w = Math.max(1, rw - pad * 2);
+  const h = Math.max(1, rh - pad * 2);
+  const data = ctx.getImageData(rx + pad, ry + pad, w, h).data;
+
+  let dark = 0;
+  let sumY = 0;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      const lum = data[i] * 0.299 + data[i + 1] * 0.587 + data[i + 2] * 0.114;
+      if (lum < 128) {
+        dark++;
+        sumY += y;
+      }
+    }
+  }
+  const centroid = dark ? sumY / dark : h / 2;
+  return { ink: dark / (w * h), dy: centroid - h / 2 };
+}
+
+document.getElementById('drawBtn').addEventListener('click', () => {
+  const p = parseInt(document.getElementById('pageNo').value, 10) || 1;
+  lines.length = 0;
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  render(p, true);
+});
+
+const q = new URLSearchParams(location.search);
+const startPage = parseInt(q.get('p') || '1', 10) || 1;
+document.getElementById('pageNo').value = startPage;
+render(startPage, q.get('draw') === '1');
+</script>
+</body>
+</html>

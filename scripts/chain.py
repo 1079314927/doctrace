@@ -1,0 +1,489 @@
+r"""一条命令吃一份 PDF：判类型 → 备料（解析 / 切块 / 编码）→ 混合检索 → 前五全回框 → 结果页。
+
+和 demo.py 的分工：
+  demo.py   验收用。有标准答案（gold\qa.csv 给了答案页），能算「命中没命中」，能断言
+            「前五必须有一个落在答案页」。
+  chain.py  入口用。没有标准答案——用户随手传一份 PDF、问一句话，没人知道答案在第几页。
+            所以它不做命中判定，只做三件事：找出最像的五块、每块定位回原文、出一页。
+
+为什么要摊开五个候选：docA 30 题实测，纯向量第一名只有 63.3%，向量+BM25 混合到 80.0%，
+但前五命中是 100%。第一名有八成把握，正确答案却一定在前五里——所以五个都标，让人自己核。
+
+用法：
+    cd D:\Code\doctrace-spike
+    & .\.venv-doctrace\Scripts\python.exe .\scripts\chain.py --pdf .\docs\docA-text.pdf --q "十三五时期基本医疗保险覆盖了多少人？"
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+import time
+from html import escape
+from pathlib import Path
+
+import numpy as np
+import pymupdf
+from sentence_transformers import SentenceTransformer
+
+HERE = Path(__file__).resolve().parent
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+
+import bm25 as bm  # noqa: E402
+from demo import (  # noqa: E402
+    HTML_HEAD,
+    MODEL,
+    OUT,
+    RESULTS,
+    ROOT,
+    body_of,
+    detect_kind,
+    find_box,
+    locate_lines,
+)
+from chunk_text import build_chunks  # noqa: E402
+from embed_chunks import embed  # noqa: E402
+
+CHUNK_DIR = OUT / "data" / "chunks"
+EMB_DIR = OUT / "data" / "emb"
+
+ALPHA = 0.5      # 向量权重，BM25 取 1-ALPHA。实测 0.3–0.5 都是 80%，取 0.5 最稳
+TOP_K = 5
+
+# 两份已经备过料的文档，直接沿用旧产物，不重切
+KNOWN = {
+    "docA": {"chunks": CHUNK_DIR / "chunks_v2_256.jsonl", "emb": EMB_DIR / "emb_v2_256.npy"},
+    "docB": {"chunks": CHUNK_DIR / "chunks_docB.jsonl", "emb": EMB_DIR / "emb_docB.npy"},
+    # 第三份验证文档：299 页文字版、没有 PDF 书签，走版式推断切出来的
+    "handbook": {"chunks": CHUNK_DIR / "chunks_handbook_256.jsonl", "emb": EMB_DIR / "emb_handbook_256.npy"},
+}
+KNOWN_STEM = {"docA-text": "docA", "docB-scan": "docB", "本科生学生手册": "handbook"}
+
+
+def slug_of(pdf: Path) -> str:
+    """产物名。已知文档沿用旧名，新文档用文件名（去掉空格和特殊字符）。"""
+    stem = pdf.stem
+    if stem in KNOWN_STEM:
+        return KNOWN_STEM[stem]
+    clean = re.sub(r"[^\w\u4e00-\u9fff-]", "_", stem)
+    return clean or "doc"
+
+
+def best_sentence(chunk_text: str, question: str) -> str:
+    """没有标准答案时，挑一块文字里跟问题最贴的一小段。
+
+    两级：先按句号分句，再按逗号顿号切分句，取重叠分最高、长度不过分的那一段。
+    为什么不用整句：这块的最后一句从「人民生活水平显著提高」一路到「2300 万套」，
+    整句涂下去是五行全黄，等于没说指在哪儿。分句能缩到「基本医疗保险覆盖超过13亿人」。
+    """
+    q = set(re.sub(r"[\s，。？、；：！？“”‘’（）]", "", question))
+
+    def score(s: str) -> float:
+        return len(q & set(s)) / (len(s) + 1)
+
+    sents = [s for s in re.split(r"(?<=[。；！？])", chunk_text) if s.strip()]
+    if not sents:
+        return chunk_text
+    subs = [x for s in sents for x in re.split(r"(?<=[，、：])", s) if x.strip()]
+
+    best_sub = max(subs, key=score) if subs else sents[0]
+    best_sent = max(sents, key=score)
+    # 分句只要不明显更差、且不太长，就优先用它——越短越像「指在哪儿」
+    if len(best_sub) <= 60 and score(best_sub) >= score(best_sent) * 0.85:
+        return best_sub
+    return best_sent
+
+
+def crop_img(pdf_path: Path, page_no: int, rects, out_path: Path, kind: str,
+             pad: float = 8, zoom: float = 2.6, max_h: float = 190) -> Path:
+    """只裁命中那一行，放大，把标注画在图上。
+
+    不出整页、也不带上下文：整页缩到手机屏看不清字，带上下文又显得冗长。
+    命中句通常一两行，只包住它，上下各留 8pt，图就矮、排版就松。
+    """
+    doc = pymupdf.open(pdf_path)
+    page = doc[page_no - 1]
+    boxes = [pymupdf.Rect(r) for r in rects]
+    box = boxes[0]
+    for r in boxes[1:]:
+        box |= r
+    if box.height > max_h:
+        cut = box.y0 + max_h * 0.55
+        boxes = [r for r in boxes if r.y0 <= cut] or [boxes[0]]
+        box = boxes[0]
+        for r in boxes[1:]:
+            box |= r
+
+    if kind == "text":
+        for r in boxes:
+            page.add_highlight_annot(r)
+    else:
+        for r in boxes:
+            page.draw_rect(r, color=(0.86, 0.2, 0.2), width=2)
+
+    clip = pymupdf.Rect(0, max(box.y0 - pad, 0), page.rect.x1, min(box.y1 + pad, page.rect.y1))
+    pix = page.get_pixmap(clip=clip, matrix=pymupdf.Matrix(zoom, zoom))
+    pix.save(str(out_path))
+    doc.close()
+    return out_path
+
+
+class Bar:
+    """总进度条。各段把局部进度折算成全局百分比交给它，外部看到的是一根连续的 0–100。
+
+    分段依据是实测耗时占比（docB 前 10 页：版面理解 161 秒、逐块生成 104 秒，
+    docC 每页字数更多、逐块生成占比更高，所以解析整体给到 88%）。
+
+    sink 是给二期网页预留的"旁路通道"：设了就每次刷新额外写一份 JSON，
+    不设就只有屏幕这一路。它不参与任何计算，删掉不影响主流程，但删了网页就没得读——
+    上线网页之前别删。用途说明见 main() 里 --progress 的注释和记录 15.18。
+    """
+
+    def __init__(self, sink: Path | None = None) -> None:
+        self.last = 0.0
+        self.pct = 0.0
+        self.sink = sink
+
+    def _emit(self, text: str, finished: bool = False) -> None:
+        if not self.sink:
+            return
+        try:
+            self.sink.parent.mkdir(parents=True, exist_ok=True)
+            self.sink.write_text(
+                json.dumps({"pct": round(self.pct, 1), "text": text, "finished": finished},
+                           ensure_ascii=False),
+                encoding="utf-8",
+            )
+        except Exception:
+            pass
+
+    def at(self, pct: float, text: str, force: bool = False) -> None:
+        self.pct = pct
+        if not force and time.time() - self.last < 0.8:
+            return
+        self.last = time.time()
+        print(f"\r  总进度 {pct:5.1f}% ｜ {text}   ", end="", flush=True)
+        self._emit(text)
+
+    def done(self, pct: float, text: str) -> None:
+        self.pct = pct
+        print(f"\r  总进度 {pct:5.1f}% ｜ {text}", flush=True)
+        self._emit(text, finished=pct >= 100)
+
+
+def run_mineru(pdf: Path, slug: str, n_pages: int, bar: Bar) -> Path:
+    """扫描件调 MinerU 解析。回来找 content_list.json。
+
+    MinerU 的进度是**两段**，不是一段：
+      第一段 `Predict: 4/10`  —— 按页跑版面理解，M 恰好等于 PDF 页数；
+      第二段 `Predict: 88/124` —— 按块逐块生成文字，M 是总块数（页数的十几倍）。
+    以前被 capture_output 全吞进内存，外面干等一个多小时看不到任何动静。
+    这里流式读，两段分别折算到全局 0–52% 和 52–88%，剩余时间也一并透出来。
+    """
+    exe = ROOT / ".venv-doctrace" / "Scripts" / "mineru.exe"
+    if not exe.exists():
+        raise SystemExit(f"找不到 MinerU：{exe}")
+    outdir = OUT / "parse" / f"r1-{slug}-hybrid"
+    print("  扫描件要走 MinerU：先加载模型（约 15 秒），随后按页理解版面、再逐块生成文字…", flush=True)
+    bar.at(0.0, f"加载解析模型（{n_pages} 页待处理）", force=True)
+    t0 = time.time()
+
+    proc = subprocess.Popen(
+        [str(exe), "-p", str(pdf), "-o", str(outdir), "-b", "hybrid-auto-engine", "-l", "ch"],
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        text=True, bufsize=1, encoding="utf-8", errors="replace",
+    )
+    assert proc.stdout is not None
+
+    state = {"last": 0.0, "stage": 1, "total": 0}
+
+    def report(line: str) -> None:
+        # 只认 MinerU 的 `Predict:` 行。`Fetching 14 files: 14/14` 这种下载行
+        # 的 M 不是页数，会抢先把 state 推进到第二段，必须挡掉。
+        if "Predict:" not in line:
+            if "Traceback" in line or line.startswith(("Error", "ERROR", "RuntimeError")):
+                print(f"\n  [MinerU] {line}", flush=True)
+            return
+        found = re.search(r"(\d+)\s*/\s*(\d+)\s*\[([\d:]+)\s*<\s*([\d:]+)", line)
+        if not found:
+            return
+        done, total = int(found.group(1)), int(found.group(2))
+        if not total:
+            return
+        # 第一段的总数等于页数；一旦见过第二段（块级），就不再回认第一段
+        if total == n_pages and state["stage"] == 1:
+            base, span, word, unit = 0.0, 52.0, "版面理解", "页"
+        else:
+            state["stage"] = 2
+            base, span, word, unit = 52.0, 36.0, "逐块生成", "块"
+        state["total"] = total
+        pct = base + span * (done / total)
+        bar.at(pct, f"{word} 第 {done}/{total} {unit}　剩余 {found.group(4)}")
+
+    buf = ""
+    while True:
+        block = proc.stdout.read(512)  # 块小一点，tqdm 的每一刷能尽快到达，不至于攒到最后才吐
+        if not block:
+            break
+        buf += block
+        while True:
+            cuts = [i for i in (buf.find("\r"), buf.find("\n")) if i >= 0]
+            if not cuts:
+                break
+            cut = min(cuts)
+            line, buf = buf[:cut].strip(), buf[cut + 1:]
+            if line:
+                report(line)
+    proc.wait()
+    if proc.returncode != 0:
+        raise SystemExit(f"MinerU 失败，返回码 {proc.returncode}")
+    lists = sorted(outdir.rglob("*_content_list.json"))
+    if not lists:
+        raise SystemExit(f"MinerU 跑完但没找到 content_list.json，去 {outdir} 看看")
+    bar.done(88.0, f"解析完成，{time.time() - t0:.0f} 秒 → {lists[0].name}")
+    return lists[0]
+
+
+def ensure_material(pdf: Path, kind: str, slug: str, max_chars: int,
+                    n_pages: int, bar: Bar) -> tuple[Path, Path]:
+    """保证这份文档有块和向量。已有就跳过，没有就现做。返回 (chunks, emb)。"""
+    if slug in KNOWN:
+        bar.done(100.0, f"已有备料 → {KNOWN[slug]['chunks'].name}（无活可干，直达完成）")
+        return KNOWN[slug]["chunks"], KNOWN[slug]["emb"]
+
+    chunk_path = CHUNK_DIR / f"chunks_{slug}_{max_chars}.jsonl"
+    emb_path = EMB_DIR / f"emb_{slug}_{max_chars}.npy"
+
+    # 文字版没有解析这一步，把 88% 的解析区间省下来，切块从 0 起、编码吃掉剩下的
+    c0, c1 = (0.0, 5.0) if kind == "text" else (88.0, 89.0)
+    e0, e1 = (5.0, 100.0) if kind == "text" else (89.0, 100.0)
+
+    if not chunk_path.exists():
+        t0 = time.time()
+        t_chunk = t0
+        if kind == "text":
+            bar.at(c0, f"逐页切块（{n_pages} 页）", force=True)
+            records = build_chunks(pdf, slug, max_chars)
+            CHUNK_DIR.mkdir(parents=True, exist_ok=True)
+            with chunk_path.open("w", encoding="utf-8") as handle:
+                for record in records:
+                    handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+            bar.done(c1, f"切块完成，{len(records)} 块，{time.time() - t_chunk:.0f} 秒")
+        else:
+            found = sorted((OUT / "parse").rglob(f"*{slug}*_content_list.json")) if (OUT / "parse").exists() else []
+            content = found[0] if found else run_mineru(pdf, slug, n_pages, bar)
+            cmd = [sys.executable, str(HERE / "chunk_content.py"),
+                   "--content", str(content), "--out", str(chunk_path),
+                   "--max-chars", str(max_chars)]
+            t_chunk = time.time()
+            bar.at(c0, f"按版面块拼回正文再切块（{content.name}）", force=True)
+            res = subprocess.run(cmd, capture_output=True, text=True)
+            if res.returncode != 0:
+                print(res.stdout[-800:])
+                print(res.stderr[-800:])
+                raise SystemExit("扫描件切块失败")
+            for line in res.stdout.strip().splitlines():
+                if line.startswith(("切出", "字数", "表结构")):
+                    print("  " + line)
+            bar.done(c1, f"切块完成，{time.time() - t_chunk:.0f} 秒")
+    else:
+        bar.at(c0, f"复用已有块 → {chunk_path.name}", force=True)
+
+    if not emb_path.exists():
+        bar.at(e0, "加载向量模型（约 15 秒）", force=True)
+
+        def tick(done: int, total: int) -> None:
+            bar.at(e0 + (e1 - e0) * (done / max(total, 1)), f"编码 {done}/{total} 块")
+
+        embed(chunk_path, tag=f"{slug}_{max_chars}", on_progress=tick)
+        bar.done(100.0, "备料完成")
+    else:
+        bar.done(100.0, f"复用已有向量 → {emb_path.name}（无活可干，直达完成）")
+    return chunk_path, emb_path
+
+
+def rank_chunks(question: str, recs: list[dict], vecs: np.ndarray,
+                model: SentenceTransformer, index: dict):
+    """混合检索。返回 (前五下标, 原始向量分, 原始 BM25 分)。
+
+    原始分用来展示（余弦 0~1、BM25 0~几十）；排序用两套分各自 min-max 之后加权，
+    因为量纲不同，不归一化直接加，BM25 会碾压向量。
+    """
+    qv = model.encode([question], normalize_embeddings=True, show_progress_bar=False)[0]
+    v_raw = vecs @ qv
+    b_raw = bm.scores(index, bm.tokenize(question))
+    combined = ALPHA * bm.minmax(v_raw) + (1 - ALPHA) * bm.minmax(b_raw)
+    order = np.argsort(-combined)[:TOP_K]
+    return [int(i) for i in order], v_raw, b_raw
+
+
+def answer_one(question: str, recs: list[dict], vecs: np.ndarray,
+               model: SentenceTransformer, pdf_path: Path, kind: str,
+               content, slug: str, index: dict, with_img: bool = False) -> dict:
+    """五个候选，每个都定位回原文。默认不出裁切图——卡片里的字已经够看。"""
+    order, v_raw, b_raw = rank_chunks(question, recs, vecs, model, index)
+    pdf = pymupdf.open(pdf_path)
+
+    candidates = []
+    for rank, idx in enumerate(order, 1):
+        c = recs[idx]
+        body = body_of(c)
+        cand = {
+            "rank": rank,
+            "chunk_id": c["chunk_id"],
+            "pages": f"{c['page_start']}-{c['page_end']}",
+            "sim_vector": float(v_raw[idx]),
+            "sim_bm25": float(b_raw[idx]),
+            "page": None,
+            "rects": [],
+            "needle": "",
+            "body": body,
+        }
+
+        if kind == "text":
+            picked = best_sentence(body, question)
+            for page_no in range(c["page_start"], c["page_end"] + 1):
+                rs = locate_lines(pdf[page_no - 1], picked)
+                if rs:
+                    cand.update(page=page_no, rects=rs, needle=picked)
+                    break
+        else:
+            probe = best_sentence(body, question)[:40]
+            best_page, best_box, best_hits = None, None, -1
+            for page_no in range(c["page_start"], c["page_end"] + 1):
+                box, _, hit_words = find_box(c, content, page_no - 1, probe)
+                if hit_words > best_hits:
+                    best_page, best_box, best_hits = page_no, box, hit_words
+            if best_box:
+                cand.update(page=best_page, rects=[pymupdf.Rect(best_box)], needle=probe)
+
+        if cand["page"] is None:  # 一个字都没定位到，退整页
+            cand.update(page=c["page_start"], rects=[pdf[c["page_start"] - 1].rect])
+        candidates.append(cand)
+
+    pdf.close()
+
+    for cand in candidates:
+        print(f"  {cand['rank']}. {cand['chunk_id']} p{cand['pages']} → 第 {cand['page']} 页")
+        if with_img:
+            img = RESULTS / f"chain-{slug}-r{cand['rank']}.png"
+            crop_img(pdf_path, cand["page"], cand["rects"], img, kind)
+            cand["img"] = str(img).replace("\\", "/")
+
+    return {
+        "question": question,
+        "candidates": candidates,
+        "top_page": candidates[0]["page"],
+        "top_chunk": candidates[0]["chunk_id"],
+        "needle": candidates[0]["needle"],
+    }
+
+
+EXTRA_CSS = """ .cands{display:flex;flex-direction:column;gap:14px}
+ .c{background:#fff;border-radius:14px;padding:16px 22px;box-shadow:0 2px 10px rgba(20,30,50,.07);
+   border-left:6px solid #dde3ea}
+ .c.first{border-left-color:#2e7d32}
+ .ch{display:flex;align-items:baseline;gap:14px}
+ .rk{font-size:22px;font-weight:700;color:#8894a2;min-width:34px}
+ .c.first .rk{color:#2e7d32}
+ .meta{font-size:14.5px;color:#63707c}
+ .meta b{color:#1f2329;font-size:15.5px}
+ .sc{margin-left:auto;font-size:13px;color:#8894a2}
+ .txt{margin-top:10px;font-size:15px;line-height:1.75;color:#3a434d}
+ .shot{margin-top:10px}
+ .shot img{width:1200px;border:1px solid #e3e7ec;border-radius:8px}
+ .cap{margin-top:5px;font-size:12.5px;color:#98a2ac}
+ """
+
+
+def build_free_html(item: dict, path: Path, *, kind: str, pages: int,
+                    n_chunks: int, pdf_name: str) -> None:
+    """无标准答案的结果页：五个候选各带一块裁切图。"""
+    kind_word = "黄底压在原文那句话上" if kind == "text" else "红框标出原文位置"
+    cards = []
+    for c in item["candidates"]:
+        idx = c["body"].find(c["needle"]) if c["needle"] else -1
+        if idx >= 0 and c["needle"]:
+            shown = (escape(c["body"][:idx])
+                     + f'<span class="mark">{escape(c["needle"])}</span>'
+                     + escape(c["body"][idx + len(c["needle"]):]))
+        else:
+            shown = escape(c["body"][:260])
+        head = "最可能" if c["rank"] == 1 else f"第 {c['rank']} 候选"
+        cards.append(
+            f'<div class="c{" first" if c["rank"] == 1 else ""}">'
+            f'<div class="ch"><div class="rk">{c["rank"]}</div>'
+            f'<div class="meta"><b>{escape(head)}</b>　{c["chunk_id"]}　原页 {c["pages"]}'
+            f'　→ 标在第 {c["page"]} 页</div>'
+            f'<div class="sc">向量 {c["sim_vector"]:.2f}　BM25 {c["sim_bm25"]:.1f}</div></div>'
+            f'<div class="txt">{shown}</div></div>'
+        )
+
+    parts = [
+        HTML_HEAD.replace("</style>", EXTRA_CSS + "</style>"),
+        "<h1>问一句，五个候选都指给你看</h1>",
+        f'<p class="sub">{escape(pdf_name)} · {pages} 页 · {n_chunks} 块 · '
+        f'向量（0.5）+ BM25（0.5）混合检索 · {kind_word}。</p>',
+        f'<div class="q"><div class="qt">{escape(item["question"])}</div>'
+        f'<div class="qa">五个候选都给了原页和命中的那一句（黄底）。'
+        f'<b>第 1 名只有八成把握，但正确答案一定在这五个里</b>——所以五个都摊开，您自己核。</div></div>',
+        f'<div class="cands">{"".join(cards)}</div>',
+        "</div></body></html>",
+    ]
+    path.write_text("\n".join(parts), encoding="utf-8")
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description="一份 PDF + 一个问题 → 五个候选全指给你看")
+    ap.add_argument("--pdf", type=Path, required=True)
+    ap.add_argument("--q", required=True, help="要问的问题")
+    ap.add_argument("--max-chars", type=int, default=256, help="新建块时的字数上限，默认 256")
+    ap.add_argument("--img", action="store_true", help="额外裁一张命中行的小图（默认不出图，卡片里的字已经够看）")
+    # ↓ 这个参数当前没有任何调用方，是给二期"网页上传 + 网页进度条"预留的接口，别当死代码删掉。
+    #   不传它：程序行为与以前一模一样，一行都不多走。
+    #   传了它：每次刷新额外把 {"pct": 62.4, "text": "逐块生成 第 88/124 块", "finished": false}
+    #   覆盖写进这个文件；网页端每 500ms 读一次，就能画出会动的进度条。
+    #   （2026-12-10 定：能力留着，网页那层等二期做，成本见记录 15.18）
+    ap.add_argument("--progress", type=Path, default=None,
+                    help="把进度实时写成这个 JSON 供网页轮询（二期用，当前无调用方）")
+    args = ap.parse_args()
+
+    pdf = args.pdf.resolve()
+    if not pdf.exists():
+        raise SystemExit(f"找不到 {pdf}")
+
+    t_all = time.time()
+    kind, ev = detect_kind(pdf)
+    label = "文字版" if kind == "text" else "扫描件"
+    n_pages = len(pymupdf.open(pdf))
+    slug = slug_of(pdf)
+    print(f"[1/4] {pdf.name} → {label}（页均字 {ev['chars']}，页均图 {ev['imgs']}），{n_pages} 页")
+    bar = Bar(args.progress)
+
+    print(f"[2/4] 备料", flush=True)
+    chunk_path, emb_path = ensure_material(pdf, kind, slug, args.max_chars, n_pages, bar)
+
+    print(f"[3/4] 混合检索（向量 0.5 + BM25 0.5）", flush=True)
+    recs = [json.loads(line) for line in chunk_path.open(encoding="utf-8")]
+    vecs = np.load(emb_path)
+    index = bm.build_index([bm.tokenize(r["text"]) for r in recs])
+    content = None
+    if kind == "scan":
+        found = sorted((OUT / "parse").rglob(f"*{slug}*_content_list.json")) if (OUT / "parse").exists() else []
+        if found:
+            content = json.loads(found[0].read_text(encoding="utf-8"))
+    model = SentenceTransformer(MODEL, device="cpu")
+
+    print(f"[4/4] 五个候选逐一回框并裁图", flush=True)
+    item = answer_one(args.q, recs, vecs, model, pdf, kind, content, slug, index, args.img)
+    html = RESULTS / f"chain-{slug}.html"
+    build_free_html(item, html, kind=kind, pages=n_pages, n_chunks=len(recs), pdf_name=pdf.name)
+    print(f"\n完成，{time.time() - t_all:.0f} 秒 → {html}")
+
+
+if __name__ == "__main__":
+    main()

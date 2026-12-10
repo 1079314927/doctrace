@@ -1,0 +1,26 @@
+D:\Code\doctrace-spike\scripts\cite.py:1: SyntaxWarning: invalid escape sequence '\c'
+  """R2 第一步：拿 R3 的 top-5 当上下文，问模型，收集它的 JSON 输出。
+抽题：single 12 条、cross 8 条，共 20 条
+[01/20] s01 parse_ok=1
+[02/20] s02 parse_ok=1
+[03/20] s03 parse_ok=1
+[04/20] s04 parse_ok=1
+[05/20] s05 parse_ok=1
+[06/20] s06 parse_ok=1
+[07/20] s07 parse_ok=1
+[08/20] s08 parse_ok=1
+[09/20] s09 parse_ok=1
+[10/20] s10 parse_ok=1
+[11/20] s11 parse_ok=1
+[12/20] s12 parse_ok=1
+[13/20] c01 parse_ok=1
+[14/20] c02 parse_ok=1
+[15/20] c03 parse_ok=1
+[16/20] c04 parse_ok=1
+[17/20] c05 parse_ok=1
+[18/20] c06 parse_ok=1
+[19/20] c07 parse_ok=1
+[20/20] c08 parse_ok=1
+
+完成：解析成功 20、失败 0、耗时 53.5 秒
+输出：D:\Code\doctrace-spike\out\cite_raw.jsonl

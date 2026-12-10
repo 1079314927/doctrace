@@ -1,0 +1,26 @@
+# ── 环境与依赖（体积大、可重建、平台相关）
+.venv-doctrace/
+node_modules/
+.mineru/
+
+# ── 输入样本（92 MB，可重新下载；不是代码）
+docs/*.pdf
+
+# ── 解析 / 切块 / 向量产物（开发调试用，能重跑出来；不是代码）
+out/
+
+# ── 结果图（28 MB 截图，验收证据以 results/*.md 为准）
+results/*.png
+results/*.jpg
+results/data/
+
+# ── 系统缓存
+__pycache__/
+*.pyc
+*.pyo
+
+# ── 本地临时
+*.tmp
+out/**/*.log
+
+# 注意：results/*.log 要保留 —— _chain_docC.log 是解析耗时的原始证据

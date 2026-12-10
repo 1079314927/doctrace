@@ -1,0 +1,107 @@
+2026-12-07 16:51:03.850 +08:00 | INFO     | mineru.backend.pipeline.pipeline_analyze:doc_analyze:129 - Batch 1/1: 2 pages/2 pages
+2026-12-07 16:51:03.854 +08:00 | INFO     | mineru.backend.pipeline.pipeline_analyze:batch_image_analyze:189 - GPU Memory: 1 GB, Batch Ratio: 1. 
+2026-12-07 16:51:03.854 +08:00 | INFO     | mineru.backend.pipeline.model_init:__init__:209 - DocAnalysis init, this may take some times......
+
+Fetching 1 files:   0%|          | 0/1 [00:00<?, ?it/s]D:\Code\doctrace-spike\.venv-doctrace\Lib\site-packages\huggingface_hub\file_download.py:143: UserWarning: `huggingface_hub` cache-system uses symlinks by default to efficiently store duplicated files but your machine does not support them in D:\models\hf\hub\models--opendatalab--PDF-Extract-Kit-1.0. Caching files will still work but in a degraded version that might require more space on your disk. This warning can be disabled by setting the `HF_HUB_DISABLE_SYMLINKS_WARNING` environment variable. For more details, see https://huggingface.co/docs/huggingface_hub/how-to-cache#limitations.
+To support symlinks on Windows, you either need to activate Developer Mode or to run Python as an administrator. In order to activate developer mode, see this article: https://docs.microsoft.com/en-us/windows/apps/get-started/enable-your-device-for-development
+  warnings.warn(message)
+
+Fetching 1 files: 100%|██████████| 1/1 [01:16<00:00, 76.68s/it]
+Fetching 1 files: 100%|██████████| 1/1 [01:16<00:00, 76.68s/it]
+
+Fetching 7 files:   0%|          | 0/7 [00:00<?, ?it/s]
+Fetching 7 files:  14%|█▍        | 1/7 [00:03<00:18,  3.13s/it]
+Fetching 7 files:  29%|██▊       | 2/7 [00:03<00:08,  1.65s/it]
+Fetching 7 files:  57%|█████▋    | 4/7 [00:03<00:02,  1.18it/s]
+Fetching 7 files:  86%|████████▌ | 6/7 [00:04<00:00,  1.43it/s]
+Fetching 7 files:  86%|████████▌ | 6/7 [00:22<00:03,  3.76s/it]
+Fetching 7 files: 100%|██████████| 7/7 [02:24<00:00, 20.62s/it]
+Fetching 7 files: 100%|██████████| 7/7 [02:24<00:00, 20.62s/it]
+
+Fetching 1 files:   0%|          | 0/1 [00:00<?, ?it/s]
+Fetching 1 files: 100%|██████████| 1/1 [00:13<00:00, 13.42s/it]
+Fetching 1 files: 100%|██████████| 1/1 [00:13<00:00, 13.42s/it]
+
+Fetching 1 files:   0%|          | 0/1 [00:00<?, ?it/s]
+Fetching 1 files: 100%|██████████| 1/1 [00:07<00:00,  7.63s/it]
+Fetching 1 files: 100%|██████████| 1/1 [00:07<00:00,  7.63s/it]
+
+Fetching 1 files:   0%|          | 0/1 [00:00<?, ?it/s]
+Fetching 1 files: 100%|██████████| 1/1 [00:09<00:00,  9.01s/it]
+Fetching 1 files: 100%|██████████| 1/1 [00:09<00:00,  9.01s/it]
+
+Fetching 1 files:   0%|          | 0/1 [00:00<?, ?it/s]
+Fetching 1 files: 100%|██████████| 1/1 [00:00<00:00, 497.31it/s]
+
+Fetching 1 files:   0%|          | 0/1 [00:00<?, ?it/s]
+Fetching 1 files: 100%|██████████| 1/1 [00:00<00:00, 498.67it/s]
+
+Fetching 1 files:   0%|          | 0/1 [00:00<?, ?it/s]
+Fetching 1 files: 100%|██████████| 1/1 [00:05<00:00,  5.40s/it]
+Fetching 1 files: 100%|██████████| 1/1 [00:05<00:00,  5.40s/it]
+
+Fetching 1 files:   0%|          | 0/1 [00:00<?, ?it/s]
+Fetching 1 files: 100%|██████████| 1/1 [00:04<00:00,  4.06s/it]
+Fetching 1 files: 100%|██████████| 1/1 [00:04<00:00,  4.06s/it]
+
+Fetching 1 files:   0%|          | 0/1 [00:00<?, ?it/s]
+Fetching 1 files: 100%|██████████| 1/1 [00:04<00:00,  4.06s/it]
+Fetching 1 files: 100%|██████████| 1/1 [00:04<00:00,  4.06s/it]
+
+Fetching 1 files:   0%|          | 0/1 [00:00<?, ?it/s]
+Fetching 1 files: 100%|██████████| 1/1 [00:00<00:00, 499.20it/s]
+
+Fetching 1 files:   0%|          | 0/1 [00:00<?, ?it/s]
+Fetching 1 files: 100%|██████████| 1/1 [00:00<00:00, 305.11it/s]
+
+Fetching 1 files:   0%|          | 0/1 [00:00<?, ?it/s]
+Fetching 1 files: 100%|██████████| 1/1 [00:05<00:00,  5.26s/it]
+Fetching 1 files: 100%|██████████| 1/1 [00:05<00:00,  5.26s/it]
+2026-12-07 16:55:54.757 +08:00 | INFO     | mineru.backend.pipeline.model_init:__init__:271 - DocAnalysis init done!
+2026-12-07 16:55:54.758 +08:00 | INFO     | mineru.backend.pipeline.pipeline_analyze:custom_model_init:65 - model init cost: 290.90352749824524
+
+Layout Predict:   0%|          | 0/2 [00:00<?, ?it/s]
+Layout Predict:  50%|█████     | 1/2 [00:01<00:01,  1.84s/it]
+Layout Predict: 100%|██████████| 2/2 [00:03<00:00,  1.74s/it]
+Layout Predict: 100%|██████████| 2/2 [00:03<00:00,  1.75s/it]
+
+MFD Predict:   0%|          | 0/2 [00:00<?, ?it/s]
+MFD Predict:  50%|█████     | 1/2 [00:03<00:03,  3.08s/it]
+MFD Predict: 100%|██████████| 2/2 [00:05<00:00,  2.93s/it]
+MFD Predict: 100%|██████████| 2/2 [00:05<00:00,  2.95s/it]
+
+MFR Predict: 0it [00:00, ?it/s]
+MFR Predict: 0it [00:00, ?it/s]
+
+Table-ocr det: 0it [00:00, ?it/s]
+Table-ocr det: 0it [00:00, ?it/s]
+
+Table-wireless Predict: 0it [00:00, ?it/s]
+Table-wireless Predict: 0it [00:00, ?it/s]
+
+OCR-det Predict:   0%|          | 0/2 [00:00<?, ?it/s]
+
+Fetching 1 files:   0%|          | 0/1 [00:00<?, ?it/s][A
+Fetching 1 files: 100%|██████████| 1/1 [00:00<00:00, 530.72it/s]
+
+
+Fetching 1 files:   0%|          | 0/1 [00:00<?, ?it/s][A
+Fetching 1 files: 100%|██████████| 1/1 [00:00<00:00, 498.97it/s]
+
+OCR-det Predict:  50%|█████     | 1/2 [00:02<00:02,  2.28s/it]
+OCR-det Predict: 100%|██████████| 2/2 [00:02<00:00,  1.20s/it]
+OCR-det Predict: 100%|██████████| 2/2 [00:02<00:00,  1.36s/it]
+
+Processing pages:   0%|          | 0/2 [00:00<?, ?it/s]
+
+Fetching 2 files:   0%|          | 0/2 [00:00<?, ?it/s][A
+
+Fetching 2 files:  50%|█████     | 1/2 [00:02<00:02,  2.76s/it][A
+
+Fetching 2 files: 100%|██████████| 2/2 [02:06<00:00, 63.04s/it][A
+Fetching 2 files: 100%|██████████| 2/2 [02:06<00:00, 63.04s/it]
+
+Processing pages:  50%|█████     | 1/2 [02:07<02:07, 127.42s/it]
+Processing pages: 100%|██████████| 2/2 [02:07<00:00, 52.65s/it] 
+Processing pages: 100%|██████████| 2/2 [02:07<00:00, 63.87s/it]
+2026-12-07 16:58:15.805 +08:00 | INFO     | mineru.cli.common:_process_output:168 - local output dir is .\out\parse-test-276\test-cn\auto

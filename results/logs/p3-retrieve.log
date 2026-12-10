@@ -1,0 +1,23 @@
+[加载] 模型就绪，1.6 秒
+[编码] v1 359 条，273.6 秒
+[编码] v1 问题 30 条，2.1 秒
+
+=== v1 结果 ===
+Recall@5 总体：16/30 = 0.533
+  single：16/22
+  cross ：0/8
+  表格页题：8/15
+命中明细 → D:\Code\doctrace-spike\results\hits_v1.csv
+[编码] v2 272 条，171.9 秒
+[编码] v2 问题 30 条，2.1 秒
+
+=== v2 结果 ===
+Recall@5 总体：17/30 = 0.567
+  single：17/22
+  cross ：0/8
+  表格页题：8/15
+命中明细 → D:\Code\doctrace-spike\results\hits_v2.csv
+
+=== 两版对比 ===
+v1：Recall@5 16/30 = 0.533｜single 16/22｜cross 0/8｜表格 8/15
+v2：Recall@5 17/30 = 0.567｜single 17/22｜cross 0/8｜表格 8/15

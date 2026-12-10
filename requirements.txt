@@ -1,0 +1,26 @@
+# DocTrace Spike · Python 依赖
+# Python 3.12.7 / Windows
+# 安装顺序有讲究，见 REPRODUCE.md 第 2 节；这个文件只是版本清单。
+
+# ---------- 文档解析（R1）----------
+mineru==2.7.6
+
+# ---------- MinerU 2.7.6 钉死的版本，不要动 ----------
+transformers==4.57.6
+tokenizers==0.22.2
+safetensors==0.8.0
+torch==2.15.0
+
+# ---------- 文字抽取与评测 ----------
+pymupdf==2.2
+numpy==2.5.5
+rapidfuzz==3.14.7
+jieba==0.42.1
+
+# ---------- 向量化与检索（R3）----------
+sentence-transformers==3.4.1
+huggingface-hub==0.36.2
+scikit-learn==1.9.1
+
+# ---------- MinerU 依赖链里被误删后修回来的 ----------
+magika==1.0.3
