@@ -37,13 +37,17 @@ from chunk_core import (  # noqa: E402
     MIN_CHUNK_CHARS,
     OVERLAP_RATIO,
     PREFACE_MIN_CHARS,
+    _at_edge as at_edge,
+    _lines_with_y as lines_with_y,
     build_page_index,
+    clean_page_text,
     leaf_indexes,
     load_headings,
     locate_title,
     merge_short_chunks,
     normalize,
     page_of,
+    repeat_edge_lines,
     section_path,
     split_with_offsets,
 )
@@ -52,6 +56,146 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 TOC_LINE = re.compile(r"[.·…]{3,}\s*\d+\s*$")
+
+# 表格里表示「这一列不设目标」的符号。国内规划/统计表统一用它，不是缺失值。
+DASH_TOKENS = {"—", "–", "-", "——", "－"}
+
+# 表下注的起头。这类句子解释表里的记号含义（例如「注：①〔〕内为5年累计数」），
+# 必须跟着表格走，不能让它被切到别的块里。
+NOTE_PREFIXES = ("注：", "注:", "注 ", "说明：", "说明:", "备注：")
+
+# 括号包的累计数记号，如 〔1〕〔13.5〕。中文规划表格里它表示「五年累计变化量」，
+# 不是「第 n 条脚注」，也不是该列的目标值。
+BRACKET_NUM = re.compile(r"^〔\s*([0-9.]+)\s*〕$")
+
+
+def translate_cell(value: str) -> str:
+    """把一个表格格子翻成人话。只做两件通用的事，不认任何具体文档。
+
+    「—」= 该列没有目标值（不是 0、不是缺失）
+    「〔1〕」= 五年累计变化 1（不是目标值 1，也不是脚注编号）
+    """
+    text = value.strip()
+    if not text:
+        return ""
+    if text in DASH_TOKENS:
+        return "未设目标"
+    match = BRACKET_NUM.match(text)
+    if match:
+        return f"五年累计 {match.group(1)}"
+    return text
+
+
+def table_to_text(tab) -> str:
+    """把一张表按「列名=值」逐行铺开，一表一行，行与行之间用换行隔开。
+
+    为什么这么做：pymupdf 的 get_text() 会把整张表压成一串没有分隔的字符，
+    模型（和人）都分不清哪个数属于哪一列。按列名配对之后，`2025 年=未设目标`
+    和 `年均/累计=五年累计 1` 各自有归属，就不会被读成「提高到 1 岁」。
+    """
+    data = tab.extract()
+    if not data or len(data) < 2:
+        return ""
+
+    # 表头不一定是第 0 行：有的表第 0 行是跨列的合并标题（如「专栏1 ……主要指标」），
+    # 取第一行「至少两个非空格子」的当表头。
+    header_index = 0
+    for index, row in enumerate(data):
+        if sum(1 for cell in row if cell and str(cell).strip()) >= 2:
+            header_index = index
+            break
+    header = [
+        translate_cell(str(cell).replace("\n", "")) if cell else ""
+        for cell in data[header_index]
+    ]
+
+    lines: list[str] = []
+    for row in data[header_index + 1:]:
+        pairs: list[str] = []
+        for name, cell in zip(header, row):
+            if cell is None:
+                continue
+            value = translate_cell(str(cell).replace("\n", ""))
+            if not value:
+                continue
+            pairs.append(f"{name}={value}" if name else value)
+        if pairs:
+            lines.append("｜".join(pairs))
+    return "\n".join(lines)
+
+
+def page_text_with_tables(page) -> str:
+    """取一页的文字：表格换成结构化版本，正文照旧，表下注跟着表格走。
+
+    没有表格的页面**原样返回 get_text()**，这样既有的逐字节回归不受影响。
+    """
+    tabs = page.find_tables().tables
+    if not tabs:
+        return page.get_text()
+
+    rects = [pymupdf.Rect(tab.bbox) for tab in tabs]
+    body: list[str] = []
+    notes: list[str] = []
+    note_top: float | None = None
+    for block in page.get_text("blocks"):
+        text = block[4].strip()
+        if not text:
+            continue
+        rect = pymupdf.Rect(block[:4])
+        if any(rect.intersects(table_rect) for table_rect in rects):
+            continue  # 表格区域由结构化版本接管，原始压平文本丢掉
+        # 表下注常被 PDF 拆成好几个 block（一行一个），不能只认第一行：
+        # 一旦见到以「注：」开头的 block，它和它下方（y 更大）的整段都算注。
+        if note_top is None and text.startswith(NOTE_PREFIXES):
+            note_top = rect.y0
+        if note_top is not None and rect.y0 >= note_top - 2:
+            notes.append(text)
+        else:
+            body.append(text)
+
+    parts: list[str] = ["\n".join(body)]
+    for tab in tabs:
+        rendered = table_to_text(tab)
+        if rendered:
+            parts.append(rendered)
+    if notes:
+        parts.append("\n".join(notes))
+    return "\n".join(piece for piece in parts if piece)
+
+
+def build_page_index_with_tables(doc: pymupdf.Document, body_start: int = 0, drop_repeats: bool = True):
+    """与 chunk_core.build_page_index 同一套偏移语义，只把「正文里的表格」换成结构化文本。
+
+    不含表格的页仍走原来那条路径（含页眉页脚剔除），所以无表格的文档
+    产物与历史逐字节一致；含表格的页因为文本变了，字节必然不同，这是预期内的。
+
+    body_start 之前的页（封面、目录）一律不碰：目录页也是「一行行对齐的文字」，
+    pymupdf 会把它误认成表格，结构化之后字数翻倍、还把页码挤散。
+    """
+    drop = repeat_edge_lines(doc) if drop_repeats else set()
+    norms: list[str] = []
+    starts: list[int] = []
+    ends: list[int] = []
+    cursor = 0
+    for pno, page in enumerate(doc):
+        if pno >= body_start and page.find_tables().tables:
+            raw = page_text_with_tables(page)
+        elif drop:
+            height = page.rect.height
+            raw = "\n".join(
+                text
+                for text, y0 in lines_with_y(page)
+                if not (text in drop and at_edge(y0, height))
+            )
+        else:
+            raw = page.get_text()
+        norm = normalize(clean_page_text(raw))
+        norms.append(norm)
+        starts.append(cursor)
+        ends.append(cursor + len(norm))
+        cursor += len(norm)
+    return "".join(norms), starts, ends
+
 
 
 def infer_body_start(doc: pymupdf.Document) -> int:
@@ -197,8 +341,15 @@ def build_chunks(
     overlap_ratio: float = OVERLAP_RATIO,
     body_start: int | None = None,
     merge_short: bool = True,
+    table_struct: bool = False,
 ) -> list[dict]:
-    """把一份文字版 PDF 切成块记录。返回记录列表，不落盘。"""
+    """把一份文字版 PDF 切成块记录。返回记录列表，不落盘。
+
+    table_struct 默认关：把表格按列名铺开（可读性更好，但实测会让表格块在检索里
+    更抢眼，挤掉正文块——docA 纯向量从 27/30 掉到 26/30，c04 掉出前五）。
+    一期不调模型，结构化没有收益，所以默认走原路径；二期在「喂模型」那一步再开，
+    索引仍用原文，两头都不吃亏。详见记录 15.21。
+    """
     doc = pymupdf.open(pdf_path)
     start_page = infer_body_start(doc) if body_start is None else body_start
 
@@ -214,7 +365,10 @@ def build_chunks(
             "两条路：① 用 --body-start 指定正文起始页再试；② 改用按页切块（一页一块）。"
         )
     overlap_chars = int(max_chars * overlap_ratio)
-    full, starts, ends = build_page_index(doc)
+    if table_struct:
+        full, starts, ends = build_page_index_with_tables(doc, start_page)
+    else:
+        full, starts, ends = build_page_index(doc)
 
     print(f"标题来源：{source}，共 {len(headings)} 条；正文起于第 {start_page + 1} 页")
 
@@ -291,6 +445,7 @@ def main() -> None:
     ap.add_argument("--overlap", type=float, default=OVERLAP_RATIO, help=f"重叠比例，默认 {OVERLAP_RATIO}")
     ap.add_argument("--body-start", type=int, default=None, help="正文起始页（1 起算），默认按目录推断")
     ap.add_argument("--no-merge-short", action="store_true", help="不合并短块（跑历史回归时用，产物才与旧文件逐字节一致）")
+    ap.add_argument("--table-struct", action="store_true", help="把表格按列名铺开（可读性好但检索会掉召回，二期给模型用时才开）")
     ap.add_argument("--out", type=Path, default=None, help="输出 jsonl，默认 out\\data\\chunks\\chunks_<doc>_<字数>.jsonl")
     args = ap.parse_args()
 
@@ -301,7 +456,8 @@ def main() -> None:
     out = args.out or (ROOT / "out" / "data" / "chunks" / f"chunks_{doc_name}_{args.max_chars}.jsonl")
     body_start = None if args.body_start is None else args.body_start - 1
 
-    records = build_chunks(pdf, doc_name, args.max_chars, args.overlap, body_start, merge_short=not args.no_merge_short)
+    records = build_chunks(pdf, doc_name, args.max_chars, args.overlap, body_start,
+                           merge_short=not args.no_merge_short, table_struct=args.table_struct)
 
     out.parent.mkdir(parents=True, exist_ok=True)
     with out.open("w", encoding="utf-8") as handle:
