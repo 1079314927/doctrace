@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -399,6 +400,180 @@ def store_parse_cache(pdf: Path, content: Path, n_pages: int) -> Path:
     return target
 
 
+def _parse_batch_pages() -> int:
+    """扫描件一次 MinerU 进程处理多少页。
+
+    `0` 表示关闭分批，退回原来的一整份解析。默认 12 页：
+    - 一小段失败只重跑这一小段，不用从第 1 页重来；
+    - 8GB 显存下仍然只开 1 个 MinerU 进程，避免两个模型同时把显存撑爆。
+    """
+    raw = os.environ.get("DOCTRACE_PARSE_BATCH_PAGES", "12")
+    try:
+        return max(0, int(raw))
+    except ValueError:
+        return 12
+
+
+def _run_mineru_page_range(pdf: Path, batch_dir: Path, start: int, end: int,
+                           bar: Bar, p0: float, p1: float) -> Path:
+    """跑 MinerU 的一个页范围，返回已把 page_idx 改回全局页码的 content_list。
+
+    MinerU 的 `-s/-e` 是 0 基、包含 end；单跑一段时它输出的 page_idx 会从 0 重新数，
+    所以这里统一加上 start，后面各段才能直接拼接。
+    """
+    exe = ROOT / ".venv-doctrace" / "Scripts" / "mineru.exe"
+    if not exe.exists():
+        raise SystemExit(f"找不到 MinerU：{exe}")
+
+    pages = end - start + 1
+    batch_dir.mkdir(parents=True, exist_ok=True)
+    print(f"  [batch] 第 {start + 1}-{end + 1} 页（{pages} 页）", flush=True)
+    bar.at(p0, f"加载解析模型（第 {start + 1}-{end + 1} 页）", force=True)
+    t0 = time.time()
+
+    proc = subprocess.Popen(
+        [str(exe), "-p", str(pdf), "-o", str(batch_dir),
+         "-b", MINERU_BACKEND, "-l", MINERU_LANG,
+         "-s", str(start), "-e", str(end)],
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        text=True, bufsize=1, encoding="utf-8", errors="replace",
+    )
+    assert proc.stdout is not None
+    state = {"stage": 1}
+
+    def report(line: str) -> None:
+        if "Predict:" not in line:
+            if "Traceback" in line or line.startswith(("Error", "ERROR", "RuntimeError")):
+                print(f"\n  [MinerU] {line}", flush=True)
+            return
+        found = re.search(r"(\d+)\s*/\s*(\d+)\s*\[([\d:]+)\s*<\s*([\d:]+)", line)
+        if not found:
+            return
+        done, total = int(found.group(1)), int(found.group(2))
+        if not total:
+            return
+        if total == pages and state["stage"] == 1:
+            local, word = 0.60 * done / total, "版面理解"
+        else:
+            state["stage"] = 2
+            local, word = 0.60 + 0.40 * done / total, "逐块生成"
+        bar.at(p0 + (p1 - p0) * local,
+               f"第 {start + 1}-{end + 1} 页 {word} {done}/{total}")
+
+    buf = ""
+    while True:
+        block = proc.stdout.read(512)
+        if not block:
+            break
+        buf += block
+        while True:
+            cuts = [i for i in (buf.find("\r"), buf.find("\n")) if i >= 0]
+            if not cuts:
+                break
+            cut = min(cuts)
+            line, buf = buf[:cut].strip(), buf[cut + 1:]
+            if line:
+                report(line)
+    proc.wait()
+    if proc.returncode != 0:
+        raise SystemExit(
+            f"MinerU 第 {start + 1}-{end + 1} 页失败，返回码 {proc.returncode}；"
+            f"已完成的分段会保留，重跑会从这里继续"
+        )
+
+    lists = sorted(batch_dir.rglob("*_content_list.json"))
+    if not lists:
+        raise SystemExit(f"MinerU 第 {start + 1}-{end + 1} 页跑完但没找到 content_list.json，去 {batch_dir} 看看")
+
+    raw = json.loads(lists[0].read_text(encoding="utf-8"))
+    for item in raw:
+        if isinstance(item, dict):
+            item["page_idx"] = int(item.get("page_idx") or 0) + start
+
+    merged = batch_dir / "content_list.json"
+    tmp = merged.with_name(merged.name + ".tmp")
+    tmp.write_text(json.dumps(raw, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp.replace(merged)
+    bar.at(p1, f"第 {start + 1}-{end + 1} 页完成，{time.time() - t0:.0f} 秒", force=True)
+    return merged
+
+
+def _run_mineru_batched(pdf: Path, slug: str, n_pages: int, bar: Bar,
+                        batch_pages: int) -> Path:
+    """把扫描件拆成页段，逐段跑并落 checkpoint；中断后从已完成段继续。"""
+    outdir = OUT / "parse" / f"r1-{slug}-hybrid"
+    outdir.mkdir(parents=True, exist_ok=True)
+    checkpoint = outdir / "checkpoint.json"
+    digest = pdf_sha256(pdf)
+    ranges = [(s, min(s + batch_pages - 1, n_pages - 1))
+              for s in range(0, n_pages, batch_pages)]
+    completed: list[str] = []
+
+    if checkpoint.exists():
+        try:
+            old = json.loads(checkpoint.read_text(encoding="utf-8"))
+            if (old.get("pdf_sha256") == digest and old.get("n_pages") == n_pages
+                    and old.get("batch_pages") == batch_pages):
+                completed = [str(x) for x in old.get("completed", [])]
+            else:
+                # 同一 slug 换了 PDF 或批次参数：旧分段不可信，整段重来。
+                shutil.rmtree(outdir, ignore_errors=True)
+                outdir.mkdir(parents=True, exist_ok=True)
+        except (OSError, ValueError, TypeError):
+            completed = []
+
+    def save_checkpoint() -> None:
+        payload = {
+            "schema": 1,
+            "pdf_sha256": digest,
+            "n_pages": n_pages,
+            "batch_pages": batch_pages,
+            "completed": completed,
+        }
+        tmp = checkpoint.with_name(checkpoint.name + ".tmp")
+        tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        tmp.replace(checkpoint)
+
+    total = len(ranges)
+    for idx, (start, end) in enumerate(ranges):
+        key = f"{start}-{end}"
+        base = 88.0 * idx / total
+        span = 88.0 / total
+        batch_dir = outdir / f"pages-{start:04d}-{end:04d}"
+        content = batch_dir / "content_list.json"
+        if key in completed and content.exists():
+            bar.at(base + span, f"复用第 {idx + 1}/{total} 段（第 {start + 1}-{end + 1} 页）", force=True)
+            print(f"  [batch] 复用第 {start + 1}-{end + 1} 页", flush=True)
+            continue
+        if key in completed:
+            completed.remove(key)
+            save_checkpoint()
+        if batch_dir.exists():
+            shutil.rmtree(batch_dir, ignore_errors=True)
+        _run_mineru_page_range(pdf, batch_dir, start, end, bar, base, base + span)
+        completed.append(key)
+        save_checkpoint()
+
+    entries: list[dict] = []
+    for start, end in ranges:
+        content = outdir / f"pages-{start:04d}-{end:04d}" / "content_list.json"
+        if not content.exists():
+            raise SystemExit(f"缺少第 {start + 1}-{end + 1} 页的分段结果：{content}")
+        entries.extend(json.loads(content.read_text(encoding="utf-8")))
+
+    final = outdir / f"{pdf.stem}_content_list.json"
+    tmp = final.with_name(final.name + ".tmp")
+    tmp.write_text(json.dumps(entries, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp.replace(final)
+    try:
+        cached = store_parse_cache(pdf, final, n_pages)
+        print(f"  解析缓存已写入 → {_display_path(cached)}", flush=True)
+    except OSError as exc:
+        print(f"  [cache] 解析缓存写入失败（不影响本次解析）：{exc}", flush=True)
+    bar.done(88.0, f"解析完成（{total} 段，{n_pages} 页）")
+    return final
+
+
 def run_mineru(pdf: Path, slug: str, n_pages: int, bar: Bar) -> Path:
     """扫描件调 MinerU 解析。回来找 content_list.json。
 
@@ -411,6 +586,9 @@ def run_mineru(pdf: Path, slug: str, n_pages: int, bar: Bar) -> Path:
     exe = ROOT / ".venv-doctrace" / "Scripts" / "mineru.exe"
     if not exe.exists():
         raise SystemExit(f"找不到 MinerU：{exe}")
+    batch_pages = _parse_batch_pages()
+    if batch_pages and n_pages > batch_pages:
+        return _run_mineru_batched(pdf, slug, n_pages, bar, batch_pages)
     outdir = OUT / "parse" / f"r1-{slug}-hybrid"
     print("  扫描件要走 MinerU：先加载模型（约 15 秒），随后按页理解版面、再逐块生成文字…", flush=True)
     bar.at(0.0, f"加载解析模型（{n_pages} 页待处理）", force=True)
