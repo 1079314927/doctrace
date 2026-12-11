@@ -120,6 +120,111 @@ def best_sentence(chunk_text: str, question: str) -> str:
     return best_sent
 
 
+_EVIDENCE_END = re.compile(r"[。；！？\n]")
+
+
+def _sentence_spans(text: str) -> list[tuple[int, int]]:
+    """按句末标点和换行切句，返回原文区间，保留标点。"""
+    spans = []
+    start = 0
+    for match in _EVIDENCE_END.finditer(text):
+        end = match.end()
+        if text[start:end].strip():
+            spans.append((start, end))
+        start = end
+    if start < len(text) and text[start:].strip():
+        spans.append((start, len(text)))
+    return spans
+
+
+def _find_all(text: str, needle: str) -> list[int]:
+    hits = []
+    start = 0
+    while needle:
+        pos = text.find(needle, start)
+        if pos < 0:
+            break
+        hits.append(pos)
+        start = pos + 1
+    return hits
+
+
+def _evidence_sentence_score(piece: str, needle: str) -> tuple[float, int, int]:
+    """选证据句：优先完整短句/列表句，排除目录、交叉引用和标题行。"""
+    score = 0.0
+    if "｜" in piece or " > " in piece:
+        score -= 5
+    if re.match(r"^\s*(?:\d{2}[=｜]|第[一二三四五六七八九十百\d]+[篇章节])", piece):
+        score -= 3
+    if "、" in piece:
+        score += 1
+    if len(piece) <= 100:
+        score += 1
+    if piece.rstrip().endswith(("。", "；", "！", "？")):
+        score += 1
+    if piece.count(needle) == 1:
+        score += 1
+    return score, -abs(len(piece) - 48), -len(piece)
+
+
+def _evidence_bounds(body: str, sent_start: int, sent_end: int, pos: int,
+                     needle_len: int, before: int, after: int) -> tuple[int, int]:
+    """把证据窗收到命中点所在的完整分句；分句太短才退回句子。"""
+    left = sent_start
+    for char in "，：；\n":
+        found = body.rfind(char, sent_start, pos)
+        if found >= left:
+            left = found + 1
+    right = sent_end
+    for char in "，。；！？\n":
+        found = body.find(char, pos + needle_len, sent_end)
+        if found >= 0:
+            right = min(right, found + (1 if char in "。！？" else 0))
+            break
+    if right - left < 48 and sent_end - sent_start <= 160 and "｜" not in body[sent_start:sent_end]:
+        left, right = sent_start, sent_end
+    if right - left > 140:
+        left = max(sent_start, pos - before)
+        right = min(sent_end, pos + needle_len + after)
+    return left, right
+
+
+def evidence_html(body: str, needle: str, *, before: int = 48,
+                  after: int = 70) -> tuple[str, bool]:
+    """只展示命中证据所在的一句/一窗，不把整块摊开，也不点亮所有重复词。
+
+    返回 (html, truncated)。truncated 为真时，调用方可提供“展开完整块”入口。
+    """
+    needle = (needle or "").strip()
+    spans = _sentence_spans(body)
+    if not needle or not spans:
+        text = body[:260].strip()
+        return escape(text), len(body.strip()) > len(text)
+
+    hits = _find_all(body, needle)
+    if not hits:
+        text = body[:260].strip()
+        return escape(text), len(body.strip()) > len(text)
+
+    # 短词在块里重复时，选“完整短句 + 列表句”，并跳过 01=03｜ 这类目录行。
+    choices = []
+    for pos in hits:
+        span = next((s for s in spans if s[0] <= pos < s[1]), (pos, pos + len(needle)))
+        piece = body[span[0]:span[1]].strip()
+        choices.append((_evidence_sentence_score(piece, needle), pos, span))
+    _, pos, (sent_start, sent_end) = max(choices)
+
+    left, right = _evidence_bounds(body, sent_start, sent_end, pos, len(needle),
+                                   before, after)
+    pre = body[left:pos]
+    mark = body[pos:pos + len(needle)]
+    post = body[pos + len(needle):right]
+    if right < sent_end:
+        post = post + "…"
+    shown = f'{escape(pre)}<span class="mark">{escape(mark)}</span>{escape(post)}'
+    return shown, (left > 0 or right < len(body.rstrip()))
+
+
 def crop_img(pdf_path: Path, page_no: int, rects, out_path: Path, kind: str,
              pad: float = 8, zoom: float = 2.6, max_h: float = 190) -> Path:
     """只裁命中那一行，放大，把标注画在图上。
@@ -524,6 +629,9 @@ EXTRA_CSS = """ .cands{display:flex;flex-direction:column;gap:14px}
  .meta b{color:#1f2329;font-size:15.5px}
  .sc{margin-left:auto;font-size:13px;color:#8894a2}
  .txt{margin-top:10px;font-size:15px;line-height:1.75;color:#3a434d}
+ .more{margin-top:8px;font-size:12.5px;color:#7a8590}
+ .more summary{cursor:pointer;color:#2e7d32;font-weight:600}
+ .more .full{margin-top:6px;white-space:pre-wrap;line-height:1.6;color:#3a434d}
  .shot{margin-top:10px}
  .shot img{width:1200px;max-width:100%;height:auto;border:1px solid #e3e7ec;border-radius:8px}
  .cap{margin-top:5px;font-size:12.5px;color:#98a2ac}
@@ -663,13 +771,11 @@ def build_free_html(item: dict, path: Path, *, kind: str, pages: int,
     kind_word = "黄底压在原文那句话上" if kind == "text" else "红框标出原文位置"
     cards = []
     for c in item["candidates"]:
-        idx = c["body"].find(c["needle"]) if c["needle"] else -1
-        if idx >= 0 and c["needle"]:
-            shown = (escape(c["body"][:idx])
-                     + f'<span class="mark">{escape(c["needle"])}</span>'
-                     + escape(c["body"][idx + len(c["needle"]):]))
-        else:
-            shown = escape(c["body"][:260])
+        shown, truncated = evidence_html(c["body"], c.get("needle", ""))
+        more = ""
+        if truncated:
+            more = (f'<details class="more"><summary>展开完整块原文</summary>'
+                    f'<div class="full">{escape(c["body"])}</div></details>')
         head = "最可能" if c["rank"] == 1 else f"第 {c['rank']} 候选"
         cards.append(
             f'<div class="c{" first" if c["rank"] == 1 else ""}" id="cand-{c["rank"]}">'
@@ -678,7 +784,7 @@ def build_free_html(item: dict, path: Path, *, kind: str, pages: int,
             f'　→ 标在第 {c["page"]} 页</div>'
             f'<div class="sc">向量 {c["sim_vector"]:.2f}　BM25 {c["sim_bm25"]:.1f}'
             f'　精排 {c["sim_rerank"]:.3f}</div></div>'
-            f'<div class="txt">{shown}</div></div>'
+            f'<div class="txt">{shown}</div>{more}</div>'
         )
 
     answer_card = render_answer_card(item)
