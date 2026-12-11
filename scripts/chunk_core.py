@@ -157,7 +157,8 @@ def build_page_index(doc: pymupdf.Document, drop_repeats: bool = True):
 def locate_title(full: str, starts: list[int], ends: list[int], key: str, toc_page: int, window: int = 2, body_start: int = 0):
     """在目录页码附近找标题的实际位置。
 
-    先按页码圈 ±window 页的小窗口，窗口内命中就认；不行再从正文首页全书扫；
+    先在本页找：封面通知里可能重复出现正文主标题，直接扫前后窗口会先抓到封面
+    那次；本页找不到，再按页码圈 ±window 页的小窗口找，最后从正文首页全书扫。
     再不行退回页码所指页的开头。返回 (偏移, 命中方式)。
 
     body_start 是正文起始页下标：检索下界不会早于它，否则目录页里的同名条目
@@ -165,6 +166,12 @@ def locate_title(full: str, starts: list[int], ends: list[int], key: str, toc_pa
     """
     toc_page = min(max(toc_page, 1), len(starts))
     guard = starts[min(body_start, len(starts) - 1)]
+    page_lo = max(starts[toc_page - 1], guard)
+    page_hi = ends[toc_page - 1]
+    pos = full.find(key, page_lo, page_hi)
+    if pos >= 0:
+        return pos, "window"
+
     lo = max(starts[max(1, toc_page - window) - 1], guard)
     hi = ends[min(len(starts), toc_page + window) - 1]
     pos = full.find(key, lo, hi)
