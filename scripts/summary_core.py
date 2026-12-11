@@ -127,6 +127,20 @@ def section_aliases(section: str) -> list[str]:
         aliases.add(match.group(0))
     if section == "前言/开篇":
         aliases.update({"前言", "开篇"})
+
+    # 概览分组可能带文档主标题前缀，例如「华南理工大学… > 第一章总则」。
+    # 模型通常只写叶子章节名，所以把叶子名和「第X章」也留作别名。
+    if " > " in section:
+        leaf = section.rsplit(" > ", 1)[1].strip()
+        if leaf:
+            aliases.add(leaf)
+            leaf_match = re.match(r"第[0-9]+章", norm_num_tokens(leaf))
+            if leaf_match:
+                aliases.add(leaf_match.group(0))
+    else:
+        chapter_match = re.match(r"第[0-9]+章", normalized)
+        if chapter_match:
+            aliases.add(chapter_match.group(0))
     return sorted(aliases)
 
 

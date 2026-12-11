@@ -4,7 +4,8 @@ r"""文字版 PDF 切块（通用版）：定标题（书签或版式）→ 按�
   1. PDF 自带书签能读出「第X篇/章/节」——用书签。docA 走这条，产物与
      chunks_v2_256.jsonl 逐字节一致（关掉并短块时），这是回归基准。
   2. 没有书签，或书签里的标题不是「第X章」式——用版式推断：字号比正文大、
-     行长 3–40 字、不带句末标点、不是页眉页脚。手册走这条。
+     行长 3–40 字、不带句末标点、不是页眉页脚；若已经认出标题，再补认
+     与正文同字号、但用黑体的块首「第X章」。手册走这条。
 
 正文起点：有书签取书签最小页码；没书签扫前 12 页认「标题……页码」点线目录页。
 
@@ -56,6 +57,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 TOC_LINE = re.compile(r"[.·…]{3,}\s*\d+\s*$")
+CHAPTER_HEADING = re.compile(r"^第[一二三四五六七八九十百千0-9]+章")
+ARTICLE_HEADING = re.compile(r"^第[一二三四五六七八九十百千0-9]+条")
 
 # 表格里表示「这一列不设目标」的符号。国内规划/统计表统一用它，不是缺失值。
 DASH_TOKENS = {"—", "–", "-", "——", "－"}
@@ -247,8 +250,67 @@ def _base_font_size(doc: pymupdf.Document) -> float:
     return pairs[-1][0]
 
 
+def _infer_chapter_headings(doc: pymupdf.Document, body_start: int) -> list[dict]:
+    """补认与正文同字号的「第X章」标题。
+
+    有些公文把章标题设成 15pt 黑体，正文也是 15pt 仿宋；只按字号门槛会把它们
+    全部漏掉。这里只在块首认「第X章」，并把同一块、同字体、连续的短标题行合并
+    （例如「第一章 / 总 / 则」），遇到「第X条」或正文句就停。它比放宽全局字号
+    阈值保守，宁可漏认，也不把正文句子当标题。
+    """
+    found: list[dict] = []
+    for pno in range(body_start, len(doc)):
+        page = doc[pno]
+        for block in page.get_text("dict")["blocks"]:
+            if block.get("type") != 0:
+                continue
+            rows: list[tuple[str, dict, dict]] = []
+            for line in block.get("lines", []):
+                text = "".join(span["text"] for span in line["spans"]).strip()
+                if text:
+                    rows.append((text, line, line["spans"][0]))
+            if not rows:
+                continue
+
+            first_text, first_line, first_span = rows[0]
+            if not CHAPTER_HEADING.match(first_text):
+                continue
+
+            parts = [first_text]
+            font = first_span.get("font", "")
+            for text, _, span in rows[1:]:
+                if ARTICLE_HEADING.match(text):
+                    break
+                if span.get("font") != font:
+                    break
+                if len(text) > 20:
+                    break
+                if text.endswith(("。", "！", "？", "；", "，", "、", "：", ":", "…")):
+                    break
+                if "。" in text:
+                    break
+                if len("".join(parts)) + len(text) > 40:
+                    break
+                parts.append(text)
+
+            title = "".join(parts).strip()
+            if len(title) < 3:
+                continue
+            found.append({
+                "level": 2,
+                "kind": "章",
+                "title": title,
+                "page": pno + 1,
+                "y": first_line["bbox"][1],
+            })
+    return found
+
+
 def infer_headings(doc: pymupdf.Document, body_start: int) -> list[dict]:
     """没有书签时靠版式猜标题：字号比正文大、够短、不带句末标点、不是页眉页脚。
+
+    如果已经认出至少一个标题，再补认与正文同字号、块首为「第X章」的黑体标题；
+    完全认不出标题的文档仍交给按页兜底。
 
     这套判据对应业界 HeadingDetector 的常见做法（字号 + 行长 + 位置 + 重复度），
     纯规则、不调模型。宁可少认几个标题，也不要把正文句子认成标题——
@@ -323,15 +385,41 @@ def infer_headings(doc: pymupdf.Document, body_start: int) -> list[dict]:
 
     sizes = sorted({round(item["size"], 1) for item in merged}, reverse=True)
     level_of = {size: min(index + 1, 3) for index, size in enumerate(sizes)}
-    return [
+    inferred = [
         {
             "level": level_of[round(item["size"], 1)],
             "kind": "章" if "章" in item["text"][:6] else "节",
             "title": item["text"],
             "page": item["page"],
+            "y": item["y"],
         }
         for item in merged
     ]
+
+    # 字号推断会漏掉「与正文同字号、但用黑体」的章标题；再补一轮更保守的块首识别。
+    # 只在已经认出过标题的文档上补认：完全没有标题的样本（如 test-cn）继续走按页兜底，
+    # 避免把「无标题」验收基线悄悄改成按章切。
+    if inferred:
+        existing_chapters: dict[tuple[int, str], dict] = {}
+        for heading in inferred:
+            match = CHAPTER_HEADING.match(normalize(heading["title"]))
+            if match:
+                existing_chapters[(heading["page"], match.group(0))] = heading
+
+        for heading in _infer_chapter_headings(doc, body_start):
+            match = CHAPTER_HEADING.match(normalize(heading["title"]))
+            if not match:
+                continue
+            key = (heading["page"], match.group(0))
+            previous = existing_chapters.get(key)
+            if previous is not None:
+                if len(heading["title"]) > len(previous["title"]):
+                    previous["title"] = heading["title"]
+                continue
+            existing_chapters[key] = heading
+            inferred.append(heading)
+
+    return sorted(inferred, key=lambda item: (item["page"], item.get("y", 0.0)))
 
 
 def build_page_chunks(
