@@ -60,17 +60,20 @@
 | c0123 / c0120 / c0121 / c0135 | 证据窗分别为 84 / 58 / 96 / 13 字；均只有 1 个 `mark` |
 | 回归 | 检索排序与引用校验未改；`results/chain-docA.html` 已用新证据窗重新生成，旧整块渲染不再作为当前产物 |
 
-## 扫描件解析缓存（2026-12-11）
+## 解析与备料缓存（2026-12-11）
 
-低成本提速第一步，不改变解析文本、切块和检索结果。
+低成本提速第一步，不改变解析文本、切块和检索结果；同一份 PDF 换 job_id 或文件名也能复用。
 
 | 检查 | 结果 |
 |---|---|
-| 缓存键 | PDF 内容 `sha256` + MinerU 版本 + backend + lang |
-| 命中 | 同内容改名后的 PDF 直接复用 `content_list`；版本或参数不符时忽略缓存 |
-| 写入 | MinerU 成功后写 `out/parse/cache/<sha256>/`，含 `content_list.json` 和 `meta.json` |
-| 兼容 | 只缓存 `content_list`，不复制图片；`chunk_content.py` 会丢弃 image 类型，表格正文在 `table_body` 里 |
-| 验证 | 用 docC 现有内容清单做 store/lookup、改名副本命中、篡改版本失效；`py_compile` 和 `git diff --check` 通过 |
+| 解析缓存键 | PDF 内容 `sha256` + MinerU 版本 + backend + lang |
+| 解析命中 | 同内容改名后的 PDF 直接复用 `content_list`；版本或参数不符时忽略缓存 |
+| 解析写入 | MinerU 成功后写 `out/parse/cache/<sha256>/`，含 `content_list.json` 和 `meta.json` |
+| 块/向量缓存键 | PDF 内容 `sha256` + `max_chars` + `TABLE_STRUCT` + `page_fallback` + 向量模型名 |
+| 块/向量命中 | 同一 PDF 换 job_id 后直接复用 `chunks_sha*.jsonl` / `emb_sha*.npy`；切块参数变化会换 key |
+| 兼容 | 只缓存解析内容清单，不复制图片；`chunk_content.py` 会丢弃 image 类型，表格正文在 `table_body` 里 |
+| Web 清理 | 过期 job 清理会跳过 `chunks_sha*` / `emb_sha*`，避免误删共享缓存 |
+| 验证 | docC 块缓存首次 0.37 秒、第二次 0.00 秒；test-cn 向量首次 17.43 秒、第二次 0.02 秒；`py_compile` 和 `git diff --check` 通过 |
 | 未验证 | 没有重跑 docC 完整 54 页 MinerU；首次真实上传仍要跑一遍，第二次才命中缓存 |
 
 ## 产物与复现
