@@ -1,4 +1,4 @@
-r"""一条命令吃一份 PDF：判类型 → 备料（解析 / 切块 / 编码）→ 混合检索 → 前五全回框 → 结果页。
+r"""一条命令吃一份 PDF：细节问答 → 五候选回框；或全文概览 → 章节抽样。
 
 和 demo.py 的分工：
   demo.py   验收用。有标准答案（gold\qa.csv 给了答案页），能算「命中没命中」，能断言
@@ -12,6 +12,7 @@ r"""一条命令吃一份 PDF：判类型 → 备料（解析 / 切块 / 编码�
 用法：
     cd D:\Code\doctrace-spike
     & .\.venv-doctrace\Scripts\python.exe .\scripts\chain.py --pdf .\docs\docA-text.pdf --q "十三五时期基本医疗保险覆盖了多少人？"
+    & .\.venv-doctrace\Scripts\python.exe .\scripts\chain.py --pdf .\docs\docA-text.pdf --mode summary --focus "第三篇"
 """
 
 from __future__ import annotations
@@ -27,7 +28,6 @@ from pathlib import Path
 
 import numpy as np
 import pymupdf
-from sentence_transformers import SentenceTransformer
 
 HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
@@ -287,7 +287,8 @@ def find_content_list(slug: str, pdf: Path) -> Path | None:
 
 
 def ensure_material(pdf: Path, kind: str, slug: str, max_chars: int,
-                    n_pages: int, bar: Bar, page_fallback: bool = False) -> tuple[Path, Path]:
+                    n_pages: int, bar: Bar, page_fallback: bool = False,
+                    need_emb: bool = True) -> tuple[Path, Path]:
     """保证这份文档有块和向量。已有就跳过，没有就现做。返回 (chunks, emb)。"""
     if slug in KNOWN:
         bar.done(100.0, f"已有备料 → {KNOWN[slug]['chunks'].name}（无活可干，直达完成）")
@@ -332,6 +333,10 @@ def ensure_material(pdf: Path, kind: str, slug: str, max_chars: int,
             bar.done(c1, f"切块完成，{time.time() - t_chunk:.0f} 秒")
     else:
         bar.at(c0, f"复用已有块 → {chunk_path.name}", force=True)
+
+    if not need_emb:
+        bar.done(100.0, "切块完成（概览模式不建向量）")
+        return chunk_path, emb_path
 
     if not emb_path.exists():
         bar.at(e0, "加载向量模型（约 15 秒）", force=True)
@@ -701,9 +706,12 @@ def build_free_html(item: dict, path: Path, *, kind: str, pages: int,
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="一份 PDF + 一个问题 → 五个候选全指给你看")
+    ap = argparse.ArgumentParser(description="一份 PDF → 细节问答五候选，或全文概览")
     ap.add_argument("--pdf", type=Path, required=True)
-    ap.add_argument("--q", required=True, help="要问的问题")
+    ap.add_argument("--q", default=None, help="要问的问题；--mode detail 时必填")
+    ap.add_argument("--mode", choices=("detail", "summary"), default="detail",
+                    help="detail=五个候选（默认）；summary=全文概览")
+    ap.add_argument("--focus", default="", help="概览范围，如「第三篇」「第三章」；留空=全文")
     ap.add_argument("--max-chars", type=int, default=256, help="新建块时的字数上限，默认 256")
     ap.add_argument("--img", action="store_true", help="额外裁一张命中行的小图（默认不出图，卡片里的字已经够看）")
     ap.add_argument("--answer", action="store_true",
@@ -721,6 +729,17 @@ def main() -> None:
     ap.add_argument("--page-fallback", action="store_true",
                     help="没有书签且版式认不出标题时，按页切块兜底（默认关；网页固定开）")
     args = ap.parse_args()
+
+    q = (args.q or "").strip()
+    focus = (args.focus or "").strip()
+    if args.mode == "detail":
+        if not q:
+            raise SystemExit("--mode detail 时必须给 --q")
+        if len(q) > 500:
+            raise SystemExit("问题最多 500 字")
+    else:
+        if len(focus) > 100:
+            raise SystemExit("概览范围最多 100 字")
 
     pdf = args.pdf.resolve()
     if not pdf.exists():
@@ -740,7 +759,23 @@ def main() -> None:
     chunk_path, emb_path = ensure_material(
         pdf, kind, slug, args.max_chars, n_pages, bar,
         page_fallback=args.page_fallback,
+        need_emb=(args.mode != "summary"),
     )
+
+    if args.mode == "summary":
+        print("[3/4] 生成全文概览（章节抽样）", flush=True)
+        import summary_core
+
+        recs = [json.loads(line) for line in chunk_path.open(encoding="utf-8")]
+        summary = summary_core.generate(recs, focus=focus, pdf_name=pdf.name)
+        html = result_dir / f"chain-{slug}.html"
+        summary_core.render_html(
+            summary, html, pdf_name=pdf.name, pages=n_pages,
+            n_chunks=len(recs), kind=kind,
+        )
+        print(f"[4/4] 概览页 → {html}")
+        print(f"\n完成，{time.time() - t_all:.0f} 秒 → {html}")
+        return
 
     print(f"[3/4] 混合检索（向量 0.5 + BM25 0.5）", flush=True)
     recs = [json.loads(line) for line in chunk_path.open(encoding="utf-8")]
@@ -751,10 +786,14 @@ def main() -> None:
         found = find_content_list(slug, pdf)
         if found:
             content = json.loads(found.read_text(encoding="utf-8"))
-    model = SentenceTransformer(MODEL, device="cpu")
+    model = None
+    if args.mode != "summary":
+        from sentence_transformers import SentenceTransformer
+
+        model = SentenceTransformer(MODEL, device="cpu")
 
     print(f"[4/4] 五个候选逐一回框并裁图", flush=True)
-    item = answer_one(args.q, recs, vecs, model, pdf, kind, content, slug, index,
+    item = answer_one(q, recs, vecs, model, pdf, kind, content, slug, index,
                       args.img, result_dir)
 
     if args.answer:
@@ -762,7 +801,7 @@ def main() -> None:
         try:
             win = ChunkWindow(chunk_path)
             prompt = (HERE / "prompt_answer.txt").read_text(encoding="utf-8")
-            res = ac.generate(args.q, item["order"], recs, win, prompt)
+            res = ac.generate(q, item["order"], recs, win, prompt)
             item["answer"] = pack_answer(res, item, recs, win)
             if res.refused:
                 print("  拒答：文档中未提及相关内容")

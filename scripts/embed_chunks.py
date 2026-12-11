@@ -19,7 +19,6 @@ import time
 from pathlib import Path
 
 import numpy as np
-from sentence_transformers import SentenceTransformer
 
 ROOT = Path(__file__).resolve().parents[1]
 EMB_DIR = ROOT / "out" / "data" / "emb"
@@ -46,6 +45,8 @@ def embed(chunks_path: Path, tag: str = "", model_path: str = MODEL,
 
     if on_progress:
         on_progress(0, len(texts))
+    from sentence_transformers import SentenceTransformer
+
     model = SentenceTransformer(model_path, device="cpu")
     t0 = time.time()
     batch, parts, last = 8, [], 0.0

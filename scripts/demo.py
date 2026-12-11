@@ -16,7 +16,6 @@ from pathlib import Path
 
 import numpy as np
 import pymupdf
-from sentence_transformers import SentenceTransformer
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "out"
@@ -456,6 +455,8 @@ def build_html(items: list[dict], path: Path, cfg: dict) -> None:
 
 
 def main() -> None:
+    from sentence_transformers import SentenceTransformer
+
     ap = argparse.ArgumentParser(description="端到端演示：检索 + 高亮 + 一页 HTML")
     ap.add_argument("--qid", nargs="+", default=["s22"])
     ap.add_argument("--pdf", default=None,

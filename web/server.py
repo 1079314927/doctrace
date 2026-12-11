@@ -1,9 +1,10 @@
-r"""DocTrace P1 本地网页层：上传 PDF → 子进程跑 chain.py → 轮询进度 → iframe 看结果。
+r"""DocTrace P1/P1.5 本地网页层：上传 PDF → 子进程跑 chain.py → 轮询进度 → iframe 看结果。
 
 只做最小闭环：
   - 只监听 127.0.0.1；
   - 单任务，忙时 409；
   - 只接受 PDF，最大 200 MB；
+  - 细节问答走五候选；总结文档走全文概览；
   - 不引入数据库、登录、队列。
 
 启动：
@@ -65,6 +66,8 @@ class Job:
     log_tail: str = ""
     process: subprocess.Popen | None = None
     answer_attempted: bool = False
+    mode: str = "detail"
+    focus: str = ""
 
 
 JOBS: dict[str, Job] = {}
@@ -123,6 +126,8 @@ def _meta(job: Job) -> dict[str, Any]:
         "finished_at": job.finished_at,
         "error": job.error,
         "answer_attempted": job.answer_attempted,
+        "mode": job.mode,
+        "focus": job.focus,
     }
 
 
@@ -178,18 +183,22 @@ def _spawn(job: Job) -> None:
         str(PYTHON),
         str(CHAIN),
         "--pdf", str(job.work_dir / f"upload-{job.pdf_name}"),
-        "--q", job.question,
+        "--mode", job.mode,
         "--slug", job.job_id,
         "--result-dir", str(job.work_dir),
         "--progress", str(job.progress_path),
         "--page-fallback",
     ]
-    if job.answer_attempted:
-        cmd.append("--answer")
+    if job.mode == "detail":
+        cmd.extend(["--q", job.question])
+        if job.answer_attempted:
+            cmd.append("--answer")
+    elif job.focus:
+        cmd.extend(["--focus", job.focus])
 
     job.log_path.write_text(
-        "[web] job_id={}\n[web] pdf={}\n[web] question={}\n[web] answer={}\n\n".format(
-            job.job_id, job.pdf_name, job.question, job.answer_attempted
+        "[web] job_id={}\n[web] pdf={}\n[web] mode={}\n[web] question={}\n[web] focus={}\n[web] answer={}\n\n".format(
+            job.job_id, job.pdf_name, job.mode, job.question, job.focus, job.answer_attempted
         ),
         encoding="utf-8",
     )
@@ -269,8 +278,11 @@ def _status_payload(job: Job) -> dict[str, Any]:
             raw_pct = 0.0
         pct = max(2.0, min(90.0, raw_pct * 0.90))
 
-    if job.state == "running" and job.answer_attempted and pct >= 92.0:
-        stage = "检索候选 / 生成答案卡"
+    if job.state == "running" and pct >= 92.0:
+        if job.mode == "summary":
+            stage = "生成全文概览"
+        elif job.answer_attempted:
+            stage = "检索候选 / 生成答案卡"
 
     elapsed = 0.0
     if job.started_at:
@@ -286,7 +298,10 @@ def _status_payload(job: Job) -> dict[str, Any]:
         "log_tail": job.log_tail if job.state == "failed" else "",
         "result_url": f"/api/jobs/{job.job_id}/result" if job.state == "succeeded" else None,
         "answer_available": answer_available(),
+        "summary_available": answer_available(),
         "answer_attempted": job.answer_attempted,
+        "mode": job.mode,
+        "focus": job.focus,
         "pdf_name": job.pdf_name,
         "question": job.question,
     }
@@ -363,21 +378,40 @@ def index() -> FileResponse:
 
 @app.get("/api/health")
 def health() -> dict[str, Any]:
-    return {"ok": True, "answer_available": answer_available()}
+    return {
+        "ok": True,
+        "answer_available": answer_available(),
+        "summary_available": answer_available(),
+    }
 
 
 @app.post("/api/jobs", status_code=202)
 async def create_job(
     file: UploadFile = File(...),
-    question: str = Form(...),
+    question: str = Form(""),
+    mode: str = Form("detail"),
+    focus: str = Form(""),
 ) -> dict[str, str]:
     global CURRENT_JOB_ID
 
-    q = question.strip()
-    if not q:
-        raise HTTPException(status_code=400, detail="问题不能为空")
-    if len(q) > 500:
-        raise HTTPException(status_code=400, detail="问题最多 500 字")
+    mode = (mode or "detail").strip().lower()
+    if mode not in {"detail", "summary"}:
+        raise HTTPException(status_code=400, detail="mode 只能是 detail 或 summary")
+
+    q = (question or "").strip()
+    f = (focus or "").strip()
+    if mode == "detail":
+        if not q:
+            raise HTTPException(status_code=400, detail="问题不能为空")
+        if len(q) > 500:
+            raise HTTPException(status_code=400, detail="问题最多 500 字")
+        f = ""
+    else:
+        if len(f) > 100:
+            raise HTTPException(status_code=400, detail="概览范围最多 100 字")
+        if not answer_available():
+            raise HTTPException(status_code=400, detail="总结模式需要配置 LLM_API_KEY")
+        q = ""
 
     raw_name = _safe_filename(file.filename)
     if Path(raw_name).suffix.lower() != ".pdf":
@@ -436,7 +470,9 @@ async def create_job(
         progress_path=work_dir / "progress.json",
         result_path=work_dir / f"chain-{job_id}.html",
         created_at=time.time(),
-        answer_attempted=answer_available(),
+        answer_attempted=(mode == "detail" and answer_available()),
+        mode=mode,
+        focus=f,
     )
     with LOCK:
         JOBS[job_id] = job

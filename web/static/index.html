@@ -23,6 +23,12 @@
            font-weight: 600; cursor: pointer; background: #2e7d32; color: #fff; }
   button:disabled { opacity: .55; cursor: not-allowed; }
   button.secondary { background: #eef1f4; color: #3a434d; }
+  .tabs { display: flex; gap: 8px; margin: 0 0 18px; flex-wrap: wrap; }
+  .tab { background: #fbfcfd; color: #3a434d; border: 1px solid #cfd6de;
+         padding: 8px 16px; font-weight: 600; }
+  .tab.active { background: #2e7d32; color: #fff; border-color: #2e7d32; }
+  .tab:disabled { opacity: .45; cursor: not-allowed; }
+  .hint { margin: -4px 0 14px; color: #63707c; font-size: 13px; line-height: 1.6; }
   .note { color: #8a5a12; background: #fffaf1; border: 1px solid #f0dfc0;
           border-radius: 8px; padding: 10px 12px; margin: 0 0 16px; font-size: 14px; }
   .bar { height: 12px; background: #e8edf2; border-radius: 999px; overflow: hidden; }
@@ -39,23 +45,33 @@
 <body>
 <main>
   <h1>DocTrace</h1>
-  <p class="sub">上传 PDF，问一句，五个候选都指给你看。</p>
+  <p class="sub">上传 PDF，问细节，或者先看全文概览。</p>
 
   <div id="health" class="note" hidden></div>
   <div id="summaryHint" class="note" hidden>
-    这个问题偏概括：当前版本只给最相关的段落，不自动做全文摘要。
+    这个问题偏概括：当前版本只给最相关的段落，不自动做全文摘要。需要概览请切到「总结文档」。
   </div>
 
   <form id="form" class="card">
     <label>PDF 文件
       <input id="file" type="file" accept="application/pdf,.pdf" required>
     </label>
-    <label>问题
+
+    <div class="tabs" role="tablist" aria-label="问答模式">
+      <button type="button" class="tab active" data-mode="detail" role="tab" aria-selected="true">细节问答</button>
+      <button type="button" class="tab" data-mode="summary" role="tab" aria-selected="false">总结文档</button>
+    </div>
+
+    <label id="questionLabel"><span id="questionText">问题</span>
       <textarea id="question" maxlength="500" required
         placeholder="例如：某条规定写的是什么？某个数字是多少？"></textarea>
     </label>
+    <div id="focusHint" class="hint" hidden>
+      留空 = 全文概览；也可以填「第三篇」「第三章」或章节标题。
+    </div>
+
     <button id="start" type="submit">开始</button>
-    <span class="muted">单任务、单 PDF、单问题；上传上限 200 MB。</span>
+    <span class="muted">单任务、单 PDF；细节问答出五个候选，总结模式看全文概览。</span>
   </form>
 
   <section id="progressBox" class="card" hidden>
@@ -88,6 +104,9 @@
 const $ = (id) => document.getElementById(id);
 let jobId = null;
 let timer = null;
+let currentMode = "detail";
+let summaryAvailable = false;
+const tabButtons = [...document.querySelectorAll(".tab")];
 
 function fmtElapsed(sec) {
   const s = Math.max(0, Math.floor(Number(sec) || 0));
@@ -98,6 +117,28 @@ function setBusy(busy) {
   $("start").disabled = busy;
   $("file").disabled = busy;
   $("question").disabled = busy;
+  tabButtons.forEach((btn) => {
+    btn.disabled = busy || (btn.dataset.mode === "summary" && !summaryAvailable);
+  });
+}
+
+function setMode(mode) {
+  if (mode === "summary" && !summaryAvailable) return;
+  currentMode = mode;
+  const detail = mode === "detail";
+  tabButtons.forEach((btn) => {
+    const active = btn.dataset.mode === mode;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-selected", active ? "true" : "false");
+  });
+  $("questionText").textContent = detail ? "问题" : "范围（可不填）";
+  $("question").required = detail;
+  $("question").maxLength = detail ? 500 : 100;
+  $("question").placeholder = detail
+    ? "例如：某条规定写的是什么？某个数字是多少？"
+    : "留空 = 全文；也可以填「第三篇」「第三章」或章节标题";
+  $("focusHint").hidden = detail;
+  if (!detail) $("summaryHint").hidden = true;
 }
 
 function showProgress() {
@@ -158,11 +199,13 @@ async function poll() {
 $("form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const file = $("file").files[0];
-  const question = $("question").value.trim();
+  const text = $("question").value.trim();
+  const detail = currentMode === "detail";
   if (!file) return showError("请先选择一个 PDF 文件");
-  if (!question) return showError("请填写问题");
+  if (detail && !text) return showError("请填写问题");
+  if (!detail && text.length > 100) return showError("概览范围最多 100 字");
 
-  $("summaryHint").hidden = !/(主要讲|讲了什么|概括|总结|主要内容|全文)/.test(question);
+  $("summaryHint").hidden = !detail || !/(主要讲|讲了什么|概括|总结|主要内容|全文)/.test(text);
   clearTimeout(timer);
   jobId = null;
   setBusy(true);
@@ -171,7 +214,12 @@ $("form").addEventListener("submit", async (event) => {
 
   const body = new FormData();
   body.append("file", file);
-  body.append("question", question);
+  body.append("mode", currentMode);
+  if (detail) {
+    body.append("question", text);
+  } else {
+    body.append("focus", text);
+  }
 
   try {
     const res = await fetch("/api/jobs", { method: "POST", body });
@@ -195,13 +243,25 @@ $("cancel").addEventListener("click", async () => {
   }
 });
 
+tabButtons.forEach((btn) => {
+  btn.addEventListener("click", () => setMode(btn.dataset.mode));
+});
+
 (async function init() {
+  setMode("detail");
+  setBusy(false);
   try {
     const res = await fetch("/api/health", { cache: "no-store" });
     const data = await res.json();
-    if (!data.answer_available) {
+    const answerReady = !!data.answer_available;
+    summaryAvailable = !!data.summary_available;
+    setBusy(false);
+    if (!summaryAvailable) {
+      if (currentMode === "summary") setMode("detail");
       $("health").hidden = false;
-      $("health").textContent = "未配置 LLM_API_KEY：本次只出五个候选，不生成答案卡。";
+      $("health").textContent = answerReady
+        ? "总结模式暂不可用；细节问答仍可用。"
+        : "未配置 LLM_API_KEY：细节问答只出五个候选，总结模式暂不可用。";
     }
   } catch (_) {
     // 健康检查失败不挡页面，提交时再报错。
