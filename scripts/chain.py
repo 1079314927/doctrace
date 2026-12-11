@@ -525,7 +525,7 @@ EXTRA_CSS = """ .cands{display:flex;flex-direction:column;gap:14px}
  .sc{margin-left:auto;font-size:13px;color:#8894a2}
  .txt{margin-top:10px;font-size:15px;line-height:1.75;color:#3a434d}
  .shot{margin-top:10px}
- .shot img{width:1200px;border:1px solid #e3e7ec;border-radius:8px}
+ .shot img{width:1200px;max-width:100%;height:auto;border:1px solid #e3e7ec;border-radius:8px}
  .cap{margin-top:5px;font-size:12.5px;color:#98a2ac}
  .ans{margin-top:22px;background:#fff;border:1px solid #cfe6d6;border-left:6px solid #2e7d32;
    border-radius:14px;padding:20px 26px 18px;box-shadow:0 2px 10px rgba(20,30,50,.07)}

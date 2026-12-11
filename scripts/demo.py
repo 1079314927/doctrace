@@ -373,7 +373,7 @@ HTML_HEAD = """<!DOCTYPE html>
 <style>
  *{box-sizing:border-box;margin:0;padding:0}
  body{background:#f6f7f9;color:#1f2329;font-family:"Microsoft YaHei","PingFang SC",sans-serif}
- .wrap{width:1760px;padding:52px 60px 72px}
+ .wrap{width:100%;max-width:1760px;margin:0 auto;padding:52px 60px 72px}
  h1{font-size:36px;font-weight:700;letter-spacing:-.3px}
  .sub{margin-top:12px;font-size:16px;color:#63707c;line-height:1.7}
  .q{margin-top:34px;background:#fff;border-radius:16px;padding:26px 28px;box-shadow:0 2px 10px rgba(20,30,50,.07)}
@@ -394,7 +394,7 @@ HTML_HEAD = """<!DOCTYPE html>
    border-radius:4px;font-size:14px;line-height:1.55;color:#3a434d}
  .mark{background:#FFE066;box-shadow:inset 3px 0 0 #D9A441;padding:1px 4px;border-radius:3px}
  .shot{margin-top:18px}
- .shot img{width:1300px;border:1px solid #e3e7ec;border-radius:10px}
+ .shot img{width:1300px;max-width:100%;height:auto;border:1px solid #e3e7ec;border-radius:10px}
  .cap{margin-top:8px;font-size:13px;color:#98a2ac}
 </style></head><body><div class="wrap">
 """

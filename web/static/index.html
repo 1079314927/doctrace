@@ -38,7 +38,8 @@
   .error { color: #a83232; }
   pre { white-space: pre-wrap; word-break: break-word; background: #fbfcfd;
         border: 1px solid #e3e7ec; border-radius: 8px; padding: 12px; overflow: auto; }
-  iframe { width: 100%; height: 78vh; border: 1px solid #d8dee5; border-radius: 8px; background: #fff; }
+  iframe { width: 100%; height: 78vh; border: 1px solid #d8dee5; border-radius: 8px; background: #fff;
+           transition: height .15s ease; }
   details summary { cursor: pointer; color: #2e7d32; font-weight: 600; }
 </style>
 </head>
@@ -157,10 +158,39 @@ function showError(text, log = "") {
   $("logText").textContent = log || "（没有日志）";
 }
 
+function fitResult() {
+  const frame = $("result");
+  try {
+    const doc = frame.contentDocument;
+    if (!doc) return;
+    if (doc.querySelector(".cands") && !doc.getElementById("doctrace-embed-style")) {
+      const style = doc.createElement("style");
+      style.id = "doctrace-embed-style";
+      style.textContent = [
+        ".wrap{width:100%!important;max-width:1760px!important;margin:0 auto!important}",
+        ".shot img{max-width:100%!important;height:auto!important}",
+      ].join("\n");
+      doc.head.appendChild(style);
+    }
+    const height = Math.max(480, doc.documentElement.scrollHeight, doc.body.scrollHeight);
+    frame.style.height = `${height + 4}px`;
+  } catch (_) {
+    // 同源页面正常可读；读不到就保留 CSS 的默认高度。
+  }
+}
+
 function showResult(url) {
   $("resultBox").hidden = false;
   $("result").src = `${url}?t=${Date.now()}`;
 }
+
+$("result").addEventListener("load", () => {
+  requestAnimationFrame(fitResult);
+  setTimeout(fitResult, 150);
+});
+window.addEventListener("resize", () => {
+  if (!$("resultBox").hidden) fitResult();
+});
 
 function applyStatus(data) {
   const pct = Number(data.pct || 0);
