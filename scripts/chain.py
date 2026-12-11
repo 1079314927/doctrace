@@ -18,12 +18,15 @@ r"""一条命令吃一份 PDF：细节问答 → 五候选回框；或全文概�
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
+import shutil
 import subprocess
 import sys
 import time
 from html import escape
+from importlib.metadata import PackageNotFoundError, version as pkg_version
 from pathlib import Path
 
 import numpy as np
@@ -53,6 +56,10 @@ from split_question import split_question  # noqa: E402
 
 CHUNK_DIR = OUT / "data" / "chunks"
 EMB_DIR = OUT / "data" / "emb"
+PARSE_CACHE = OUT / "parse" / "cache"
+PARSE_CACHE_SCHEMA = 1
+MINERU_BACKEND = "hybrid-auto-engine"
+MINERU_LANG = "ch"
 
 ALPHA = 0.5      # 向量权重，BM25 取 1-ALPHA。实测 0.3–0.5 都是 80%，取 0.5 最稳
 TOP_K = 5
@@ -305,6 +312,84 @@ class Bar:
         self._emit(text, finished=pct >= 100)
 
 
+def _display_path(path: Path) -> str:
+    """日志里尽量显示相对 out 的路径；缓存目录被改到别处时退回绝对路径。"""
+    try:
+        return str(path.relative_to(OUT))
+    except ValueError:
+        return str(path)
+
+
+def pdf_sha256(pdf: Path) -> str:
+    """按内容算指纹；同一份 PDF 改文件名也不会重复跑 MinerU。"""
+    digest = hashlib.sha256()
+    with pdf.open("rb") as handle:
+        for block in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _mineru_version() -> str:
+    try:
+        return pkg_version("mineru")
+    except PackageNotFoundError:
+        return "unknown"
+
+
+def find_cached_content_list(pdf: Path) -> Path | None:
+    """命中同内容、同 MinerU 版本/参数的 content_list 才复用。"""
+    digest = pdf_sha256(pdf)
+    cache_dir = PARSE_CACHE / digest
+    content = cache_dir / "content_list.json"
+    meta_path = cache_dir / "meta.json"
+    if not content.is_file() or not meta_path.is_file():
+        return None
+    try:
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    expected = {
+        "schema": PARSE_CACHE_SCHEMA,
+        "sha256": digest,
+        "mineru_version": _mineru_version(),
+        "backend": MINERU_BACKEND,
+        "lang": MINERU_LANG,
+    }
+    if any(meta.get(key) != value for key, value in expected.items()):
+        return None
+    return content
+
+
+def store_parse_cache(pdf: Path, content: Path, n_pages: int) -> Path:
+    """把 MinerU 的 content_list 存到按 PDF 内容寻址的缓存目录。
+
+    只缓存 content_list，不复制图片；`chunk_content.py` 会丢弃 image 类型，
+    表格正文在 table_body 里，不依赖图片文件。
+    """
+    digest = pdf_sha256(pdf)
+    cache_dir = PARSE_CACHE / digest
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    target = cache_dir / "content_list.json"
+    tmp = cache_dir / f"content_list.json.tmp.{time.time_ns()}"
+    shutil.copyfile(content, tmp)
+    tmp.replace(target)
+
+    meta = {
+        "schema": PARSE_CACHE_SCHEMA,
+        "sha256": digest,
+        "mineru_version": _mineru_version(),
+        "backend": MINERU_BACKEND,
+        "lang": MINERU_LANG,
+        "pages": n_pages,
+        "source": content.name,
+        "created_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+    }
+    meta_tmp = cache_dir / f"meta.json.tmp.{time.time_ns()}"
+    meta_tmp.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+    meta_tmp.replace(cache_dir / "meta.json")
+    return target
+
+
 def run_mineru(pdf: Path, slug: str, n_pages: int, bar: Bar) -> Path:
     """扫描件调 MinerU 解析。回来找 content_list.json。
 
@@ -323,7 +408,8 @@ def run_mineru(pdf: Path, slug: str, n_pages: int, bar: Bar) -> Path:
     t0 = time.time()
 
     proc = subprocess.Popen(
-        [str(exe), "-p", str(pdf), "-o", str(outdir), "-b", "hybrid-auto-engine", "-l", "ch"],
+        [str(exe), "-p", str(pdf), "-o", str(outdir),
+         "-b", MINERU_BACKEND, "-l", MINERU_LANG],
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
         text=True, bufsize=1, encoding="utf-8", errors="replace",
     )
@@ -374,16 +460,29 @@ def run_mineru(pdf: Path, slug: str, n_pages: int, bar: Bar) -> Path:
     lists = sorted(outdir.rglob("*_content_list.json"))
     if not lists:
         raise SystemExit(f"MinerU 跑完但没找到 content_list.json，去 {outdir} 看看")
-    bar.done(88.0, f"解析完成，{time.time() - t0:.0f} 秒 → {lists[0].name}")
-    return lists[0]
+    content = lists[0]
+    try:
+        cached = store_parse_cache(pdf, content, n_pages)
+        print(f"  解析缓存已写入 → {_display_path(cached)}", flush=True)
+    except OSError as exc:
+        print(f"  [cache] 解析缓存写入失败（不影响本次解析）：{exc}", flush=True)
+    bar.done(88.0, f"解析完成，{time.time() - t0:.0f} 秒 → {content.name}")
+    return content
 
 
-def find_content_list(slug: str, pdf: Path) -> Path | None:
+def find_content_list(slug: str, pdf: Path, *, announce: bool = False) -> Path | None:
     """找这份文档的 MinerU content_list.json。
 
+    先按 PDF 内容 hash 查缓存；再按本次解析目录找，最后按 PDF 文件名兜底。
     网页上传时 slug 是 job_id，MinerU 的输出文件名却取自 PDF 文件名，
-    不能用 `*<slug>*` 去搜；先按本次解析目录找，再按 PDF 文件名兜底。
+    不能用 `*<slug>*` 去搜。
     """
+    cached = find_cached_content_list(pdf)
+    if cached:
+        if announce:
+            print(f"  复用解析缓存（同内容 sha256）→ {_display_path(cached)}", flush=True)
+        return cached
+
     parse_dir = OUT / "parse" / f"r1-{slug}-hybrid"
     found = sorted(parse_dir.rglob("*_content_list.json")) if parse_dir.exists() else []
     if not found and slug in KNOWN and (OUT / "parse").exists():
@@ -421,7 +520,9 @@ def ensure_material(pdf: Path, kind: str, slug: str, max_chars: int,
                     handle.write(json.dumps(record, ensure_ascii=False) + "\n")
             bar.done(c1, f"切块完成，{len(records)} 块，{time.time() - t_chunk:.0f} 秒")
         else:
-            content = find_content_list(slug, pdf) or run_mineru(pdf, slug, n_pages, bar)
+            content = find_content_list(slug, pdf, announce=True) or run_mineru(
+                pdf, slug, n_pages, bar
+            )
             cmd = [sys.executable, str(HERE / "chunk_content.py"),
                    "--content", str(content), "--out", str(chunk_path),
                    "--max-chars", str(max_chars)]
