@@ -338,6 +338,10 @@ def _cleanup_expired() -> None:
             if not folder.exists():
                 continue
             for path in folder.glob(f"*{job_id}*"):
+                # 内容寻址缓存（chunks_sha... / emb_sha...）不属于某个 job，
+                # 文件名里可能碰巧包含 job_id 片段，过期清理不能误删。
+                if path.name.startswith(("chunks_sha", "emb_sha")):
+                    continue
                 if path.is_dir():
                     shutil.rmtree(path, ignore_errors=True)
                 else:

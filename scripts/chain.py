@@ -329,6 +329,15 @@ def pdf_sha256(pdf: Path) -> str:
     return digest.hexdigest()
 
 
+def material_tag(pdf: Path, max_chars: int, page_fallback: bool) -> str:
+    """块/向量的内容缓存标签；把会影响切块和编码的开关都带上。"""
+    digest = pdf_sha256(pdf)
+    suffix = "_struct" if TABLE_STRUCT else ""
+    fallback = "_pf" if page_fallback else ""
+    model = Path(MODEL).name or "emb"
+    return f"sha{digest[:16]}_{max_chars}{suffix}{fallback}_{model}"
+
+
 def _mineru_version() -> str:
     try:
         return pkg_version("mineru")
@@ -498,10 +507,13 @@ def ensure_material(pdf: Path, kind: str, slug: str, max_chars: int,
         bar.done(100.0, f"已有备料 → {KNOWN[slug]['chunks'].name}（无活可干，直达完成）")
         return KNOWN[slug]["chunks"], KNOWN[slug]["emb"]
 
-    # 文件名带上切块模式，避免旧的平铺块被当缓存悄悄复用（改了开关却跑到旧块上）
-    suffix = "_struct" if TABLE_STRUCT else ""
-    chunk_path = CHUNK_DIR / f"chunks_{slug}_{max_chars}{suffix}.jsonl"
-    emb_path = EMB_DIR / f"emb_{slug}_{max_chars}{suffix}.npy"
+    # 文件名带上内容指纹和切块模式：同一 PDF 换 job_id / 文件名也能复用块和向量；
+    # 改了 max_chars、表格结构化或按页兜底则换 key，不会悄悄跑到旧产物上。
+    tag = material_tag(pdf, max_chars, page_fallback)
+    chunk_path = CHUNK_DIR / f"chunks_{tag}.jsonl"
+    emb_path = EMB_DIR / f"emb_{tag}.npy"
+    CHUNK_DIR.mkdir(parents=True, exist_ok=True)
+    EMB_DIR.mkdir(parents=True, exist_ok=True)
 
     # 文字版没有解析这一步，把 88% 的解析区间省下来，切块从 0 起、编码吃掉剩下的
     c0, c1 = (0.0, 5.0) if kind == "text" else (88.0, 89.0)
@@ -538,7 +550,7 @@ def ensure_material(pdf: Path, kind: str, slug: str, max_chars: int,
                     print("  " + line)
             bar.done(c1, f"切块完成，{time.time() - t_chunk:.0f} 秒")
     else:
-        bar.at(c0, f"复用已有块 → {chunk_path.name}", force=True)
+        bar.at(c0, f"复用内容缓存块 → {chunk_path.name}", force=True)
 
     if not need_emb:
         bar.done(100.0, "切块完成（概览模式不建向量）")
